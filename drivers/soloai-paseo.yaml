@@ -1,0 +1,6 @@
+schemaVersion: v1alpha1
+name: soloai-paseo
+description: Run each prompt step as an agent of the Paseo daemon on this machine, in a worktree soloai prepares, and every other step on this machine.
+runtimes:
+  - use: paseo
+    options: { max_parallel: 4 }

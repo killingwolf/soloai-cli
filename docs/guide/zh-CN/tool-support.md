@@ -1,0 +1,170 @@
+# 工具支持
+
+soloai 为每个工具把每类 Agent 资源写到哪里，以及工具读取哪里，以 soloai 的工具描述（`src/tools.ts`）为准。
+
+此文件由生成器生成，请勿手动编辑。修改描述后运行 `node scripts/check-docs.mjs --write` 重新生成。
+
+- 路径是工具读取的位置，后面是依据：`v` 真实运行过该工具，或在 soloai 的输出上运行过工具自己的加载器；`s` 工具源码；`d` 工具文档；`t` 仅 soloai 自身代码。
+- `—` soloai 不写入：工具没有这个通道，或 soloai 不使用它。`?` 未知：soloai 不写入。`written; reads ?`：soloai 写入配置的路径，但工具从哪里读取未知。
+- 主目录会随其后列出的变量移动，`~/<主目录>` 下的路径也跟着移动。
+
+## 用户范围
+
+规则与 agent 文件夹的文件：工具如何读取用户范围的规则或 agent 文件夹在数据目录中引用的文件：`none` 无需确认，`grant` 在 soloai 把该目录加入所列设置后读取，`copy` 可能会先询问，pull 会提示一次。在项目中，所有工具都从工作树读取这些文件。
+
+| 工具 | 主目录 | 技能 | 规则 | 规则与 agent 文件夹的文件 | 指令块 | Agents | Hooks | MCP | 会话 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Claude Code | `~/.claude` | `~/.claude/skills` d | `~/.claude/rules` v | grant `permissions.additionalDirectories` v | `~/.claude/CLAUDE.md` v | `~/.claude/agents` v | `~/.claude/settings.json` v | `~/.claude.json` v | claude-code |
+| Codex CLI | `~/.codex` | `~/.codex/skills` v<br>`~/.agents/skills` v | in the blocks file (Codex AGENTS.md) | copy | `~/.codex/AGENTS.md` v | `~/.codex/agents` v | `~/.codex/hooks.json` v | `~/.codex/config.toml` v | codex |
+| Codex CLI Internal | `~/.codex-internal` | written; reads ? | in the blocks file (Codex AGENTS.md) | copy | written; reads ? | written; reads ? | `~/.codex-internal/hooks.json` t | ? | codex-internal |
+| Claude Code Internal | `~/.claude-internal` | written; reads ? | written; reads ? | copy | written; reads ? | written; reads ? | `~/.claude-internal/settings.json` t | ? | claude-internal |
+| TClaude | `~/.tclaude` | written; reads ? | written; reads ? | copy | written; reads ? | written; reads ? | `~/.tclaude/settings.json` t | written; reads ? | tclaude |
+| TCodex | `~/.tcodex` | written; reads ? | in the blocks file (Codex AGENTS.md) | copy | written; reads ? | written; reads ? | `~/.tcodex/hooks.json` t | ? | tcodex |
+| Cursor | `~/.cursor` | written; reads ? | `~/.cursor/rules` v from a session under ~ | copy | `~/.cursor/rules` v from a session under ~ | `~/.cursor/agents` s | `~/.cursor/hooks.json` s | `~/.cursor/mcp.json` s | cursor |
+| Copilot | `~/.copilot` `$COPILOT_HOME` | `~/.copilot/skills` v | `~/.copilot/instructions` v | copy | `~/.copilot/copilot-instructions.md` v | `~/.copilot/agents` s | `~/.copilot/hooks/soloai.json` s | `~/.copilot/mcp-config.json` v | copilot |
+| JoyCode | `~/.joycode` `$JOYCODE_HOME` | written; reads ? | in the blocks file (JoyCode rules.txt) | copy | `~/.joycode/rules.txt` s | `~/.joycode/agents` s<br>indexed by `agent.json` | `~/.joycode/hooks.json` s | — | joycode |
+| Qoder | `~/.qoder` `$QODER_CONFIG_DIR` `$QODER_CLI_HOME/.qoder` | written; reads ? | `~/.qoder/rules` v | copy | `~/.qoder/rules` s | `~/.qoder/agents` s | `~/.qoder/settings.json` s | `~/.qoder/settings.json` s | qoder |
+| Qoder CN | `~/.qoder-cn` `$QODERCN_CONFIG_DIR` `$QODERCN_CLI_HOME/.qoder-cn` | written; reads ? | `~/.qoder-cn/rules` v | copy | `~/.qoder-cn/rules` t | `~/.qoder-cn/agents` s | `~/.qoder-cn/settings.json` s | `~/.qoder-cn/settings.json` s | qoder-cn |
+| Kiro | `~/.kiro` | written; reads ? | `~/.kiro/steering` d | copy | `~/.kiro/steering` d | `~/.kiro/agents` d | kiro-hooks d | `~/.kiro/settings/mcp.json` d | — |
+| Trae | `~/.trae` | written; reads ? | written; reads ? | copy | `~/.trae/user_rules` d | ? | ? | — | — |
+| Trae CN | `~/.trae-cn` | written; reads ? | written; reads ? | copy | `~/.trae-cn/user_rules` d | `~/.trae-cn/agents` d | ? | — | — |
+| ZCode | `~/.zcode` | written; reads ? | in the blocks file (ZCode AGENTS.md) | copy | `~/.zcode/AGENTS.md` s | `~/.zcode/agents` s | `~/.zcode/cli/config.json` s | `~/.zcode/cli/config.json` s | zcode |
+| Oh My Pi | `~/.omp/agent` `~/$PI_CONFIG_DIR/agent` `~/$PI_CONFIG_DIR/profiles/$OMP_PROFILE/agent` (or `$PI_PROFILE`) | `~/.omp/agent/skills` v | `~/.omp/agent/rules` v | copy | `~/.omp/agent/RULES.md` v | `~/.omp/agent/agents` v | omp-extension v | `~/.omp/agent/mcp.json` v | omp |
+| Pi Coding Agent | `~/.pi/agent` `$PI_CODING_AGENT_DIR` | `~/.pi/agent/skills` v | in the blocks file (Pi AGENTS.md) | copy | `~/.pi/agent/AGENTS.override.md` v<br>`~/.pi/agent/AGENTS.md` v | Not delivered: Pi prompt templates are slash commands, not isolated subagents; soloai does not map team agents to templates. | pi-extension v | `~/.pi/agent/mcp.json` v | pi |
+| CodeBuddy | `~/.codebuddy` `$CODEBUDDY_CONFIG_DIR` | `~/.codebuddy/skills` v | `~/.codebuddy/rules` v | copy | `~/.codebuddy/CODEBUDDY.md` s | `~/.codebuddy/agents` s | `~/.codebuddy/settings.json` s | first of `~/.codebuddy/.mcp.json`, `~/.codebuddy/mcp.json`, `~/.codebuddy.json` (in `$CODEBUDDY_CONFIG_DIR` when set) s | codebuddy |
+| OpenClaw | `~/.openclaw` `$OPENCLAW_STATE_DIR` `$OPENCLAW_HOME/.openclaw[-$OPENCLAW_PROFILE]` | written; reads ? | in the blocks file (OpenClaw workspace AGENTS.md) | copy | written; reads ? | — | openclaw-hook v | `~/.openclaw/openclaw.json` d | — |
+| Hermes | `~/.hermes` `$HERMES_HOME` `~/.hermes$HERMES_DATA_DIR_SUFFIX` `%LOCALAPPDATA%\hermes$HERMES_DATA_DIR_SUFFIX` `<home>/profiles/<active_profile>` | `~/.hermes/skills` s | in the blocks file (Hermes SOUL.md) | copy | `~/.hermes/SOUL.md` s | — | hermes-plugin v | `~/.hermes/config.yaml` d | hermes |
+| DeepSeek Harness | `~/.dsh` `$DSH_HOME` | `~/.dsh/skills` v | in the blocks file (DeepSeek Harness AGENTS.md) | copy | `~/.dsh/AGENTS.md` s | — | dsh-hooks s | `~/.dsh/cordis.patch.yml` s | — |
+| WorkBuddy | `~/.workbuddy` | written; reads ? | `~/.workbuddy/rules` s | copy | `~/.workbuddy/rules` s | `~/.workbuddy/agents` s | `~/.workbuddy/settings.json` t | first of `~/.workbuddy/.mcp.json`, `~/.workbuddy/mcp.json`, `~/.codebuddy.json` (in `$CODEBUDDY_CONFIG_DIR` when set) s | workbuddy |
+| WorkBuddy Pro | `~/.workbuddypro` | `~/.workbuddypro/skills` v | `~/.workbuddypro/rules` t | copy | `~/.workbuddypro/rules` t | `~/.workbuddypro/agents` t | `~/.workbuddypro/settings.json` v | first of `~/.workbuddypro/.mcp.json`, `~/.workbuddypro/mcp.json` v | workbuddypro |
+| OpenCode | `~/.config/opencode` `$OPENCODE_CONFIG_DIR` `$XDG_CONFIG_HOME/opencode` | `~/.config/opencode/skills` v<br>`~/.claude/skills` v | `~/.config/opencode/rules` v | copy | `~/.config/opencode/soloai-context.md` v | `~/.config/opencode/agents` v | opencode-plugin s | `~/.config/opencode/opencode.json` v | opencode |
+| Muse Code | `~/.config/muse` `$XDG_CONFIG_HOME/muse` | `~/.config/muse/skills` v<br>`~/.agents/skills` v<br>`~/.claude/skills` v | in the blocks file (Muse Code AGENTS.md) | copy | `~/.config/muse/AGENTS.md` v | `~/.config/muse/agents` s | `~/.config/muse/settings.json` v | `~/.config/muse/settings.json` s | muse |
+| Antigravity | `~/.gemini/config` | `~/.gemini/config/skills` v<br>`~/.agents/skills` v | `~/.gemini/config/rules` v | copy | `~/.gemini/config/rules` v | `~/.gemini/config/agents` v | agy-hooks v | `~/.gemini/config/mcp_config.json` v | agy |
+| Grok | `~/.grok` `$GROK_HOME` | `~/.grok/skills` d<br>`~/.agents/skills` d | `~/.grok/rules` d | copy | `~/.grok/rules` d | `~/.grok/agents` d | `~/.grok/hooks/soloai.json` d | `~/.grok/config.toml` d | grok |
+
+## 项目范围
+
+路径相对于项目根目录。`cwd only`：只有在根目录启动的会话才会读取。Hooks 一列是 self 模式写入的位置；`user hooks` 表示沿用用户范围的 hooks。
+
+| 工具 | 技能 | 规则 | 指令块 | Agents | Hooks | MCP |
+| --- | --- | --- | --- | --- | --- | --- |
+| Claude Code | written; reads ? | `.claude/rules` v | `.claude/rules` v | `.claude/agents` v | `.claude/settings.json` v<br>`.claude/settings.local.json` v | `.mcp.json` v |
+| Codex CLI | written; reads ? | session hook v | session hook v | `.codex/agents` v | `.codex/hooks.json` v | `.codex/config.toml` v |
+| Codex CLI Internal | written; reads ? | session hook t | session hook t | written; reads ? | written; reads ? | ? |
+| Claude Code Internal | written; reads ? | written; reads ? | written; reads ? | written; reads ? | written; reads ? | ? |
+| TClaude | written; reads ? | written; reads ? | written; reads ? | written; reads ? | written; reads ? | `.mcp.json` t |
+| TCodex | written; reads ? | session hook t | session hook t | written; reads ? | written; reads ? | ? |
+| Cursor | written; reads ? | `.cursor/rules` v | `.cursor/rules` v | `.cursor/agents` v | `.cursor/hooks.json` s | `.cursor/mcp.json` s |
+| Copilot | `.github/skills` v | `.github/instructions` v | `.github/copilot-instructions.md` v<br>`.github/instructions` v | `.github/agents` s | `.github/hooks/soloai.json` s | `.github/mcp.json` v |
+| JoyCode | written; reads ? | `.joycode/rules` v | — | `.joycode/agents` s<br>indexed by `agent.json` | `.joycode/hooks.json` s | — |
+| Qoder | written; reads ? | `.qoder/rules` v | `.qoder/rules` s | `.qoder/agents` s | `.qoder/settings.json` s cwd only<br>`.qoder/settings.local.json` s cwd only | `.qoder/settings.json` s |
+| Qoder CN | written; reads ? | `.qoder/rules` v | `.qoder/rules` t | `.qoder/agents` t | `.qoder/settings.json` s cwd only<br>`.qoder/settings.local.json` t cwd only | `.qoder/settings.json` t |
+| Kiro | written; reads ? | `.kiro/steering` d | `.kiro/steering` d | `.kiro/agents` d | user hooks | `.kiro/settings/mcp.json` d |
+| Trae | written; reads ? | `.trae/rules` t | `.trae/rules` d | `.trae/agents` s cwd only | ? | `.trae/mcp.json` d |
+| Trae CN | written; reads ? | `.trae/rules` t | `.trae/rules` d | `.trae/agents` s cwd only | ? | `.trae/mcp.json` d |
+| ZCode | written; reads ? | session hook s | session hook s | `.zcode/agents` s cwd only | user hooks | `.zcode/config.json` s |
+| Oh My Pi | written; reads ? | `.omp/rules` v cwd only | extension v | `.omp/agents` v | user hooks | `.omp/mcp.json` v cwd only |
+| Pi Coding Agent | `.pi/skills` v cwd only | extension v | extension v | Not delivered: Pi prompt templates are slash commands, not isolated subagents; soloai does not map team agents to templates. | user hooks | `.pi/mcp.json` v cwd only |
+| CodeBuddy | written; reads ? | `.codebuddy/rules` s cwd only | `.codebuddy/rules` s cwd only | `.codebuddy/agents` s cwd only | `.codebuddy/settings.json` s cwd only<br>`.codebuddy/settings.local.json` v cwd only | first of `.mcp.json`, `mcp.json` s cwd only |
+| OpenClaw | written; reads ? | — | — | — | user hooks | — |
+| Hermes | `~/.hermes/skills` s | — | plugin s | — | user hooks | — |
+| DeepSeek Harness | written; reads ? | session hook s | session hook s | — | user hooks | — |
+| WorkBuddy | written; reads ? | written; reads ? | written; reads ? | `.workbuddy/agents` t cwd only | written; reads ? | first of `.mcp.json`, `mcp.json` s cwd only |
+| WorkBuddy Pro | written; reads ? | written; reads ? | written; reads ? | `.workbuddypro/agents` t cwd only | written; reads ? | first of `.mcp.json`, `mcp.json` s cwd only |
+| OpenCode | `.opencode/skills` v<br>`.claude/skills` v | `.opencode/rules` v | `.opencode/soloai-context.md` v | `.opencode/agents` v | user hooks | `opencode.json` v<br>`.opencode/soloai-mcp.json` v |
+| Muse Code | `.agents/skills` v | session hook v | session hook v | written; reads ? | `.muse/hooks.json` v | `.mcp.json` s |
+| Antigravity | `.agents/skills` v | `.agents/rules` v | `.agents/rules` v | `.agents/agents` v | user hooks | `.agents/plugins/soloai/mcp_config.json` v |
+| Grok | `.grok/skills` d<br>`.agents/skills` d | `.grok/rules` d | `.grok/rules` d | `.grok/agents` d | `.grok/hooks/soloai.json` d | `.grok/config.toml` d |
+
+## 运行时与 soloai 自身的 AI
+
+用户范围，取自 #1221 的矩阵；之后合入的修复标为 `t` 并附注。`✓` 可用。`◐` 默认可用，但某个条件会让它失效，而 doctor 仍报告已送达。`✗` 默认配置下不可用。`+` 工具支持，soloai 尚未实现。`—` 工具没有此功能。`?` 未知。标记后的字母是依据，含义同上。
+
+| 工具 | 环境变量 | 工作流（本地驱动） | 无人值守提示 | Recall | 统计 | Token 与费用 | AI 后端 | 会话评审 | HTTP agent hooks |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Claude Code | ✓t | ✓v | ✓v | ✓v | ✓v | ✓v | ✓v | ✓t<sup>1</sup> | ✓v |
+| Codex CLI | ✓t | ✓t | ✓d | ✓v | ✓t<sup>2</sup> | ✓v | ✓v | ✓t<sup>1</sup> | ✓t<sup>3</sup> |
+| Codex CLI Internal | ? | ✓t | ✓t | ? | ? | ✓t | ✓t | ? | ? |
+| Claude Code Internal | ? | ✓t | ✓t | ? | ? | ✓t | ✓t | ? | ? |
+| TClaude | ? | ✓t | ✓t | ? | ? | ✓t | ✓t | ? | ? |
+| TCodex | ? | ✓t | ✓t | ? | ? | ✓t | ✓t | ? | ? |
+| Cursor | ? | +s<sup>4</sup> | ? | ✗v<sup>5</sup> | ✓v<sup>6</sup> | +d<sup>7</sup> | ✓d | ✓t<sup>1</sup> | +t<sup>8</sup> |
+| Copilot | ? | +s | ? | ✓v | ✓t<sup>2</sup> | ✓t<sup>9</sup> | ✓d | ✓t<sup>1</sup> | —t |
+| JoyCode | ? | ? | ? | ◐s | ✓t<sup>2</sup> | ✓t | ? | ✓t<sup>1</sup> | ? |
+| Qoder | ? | ? | ? | ◐s | ✓s | ◐t<sup>10</sup> | ✓d | ✓s<sup>11</sup> | ✓s |
+| Qoder CN | ? | ? | ? | ◐s | ✓s | ◐t<sup>10</sup> | ? | ✓s<sup>11</sup> | ✓t<sup>12</sup> |
+| Kiro | ? | ? | ? | ◐d | ? | ? | ✓d | ✓d<sup>13</sup> | ✓d<sup>14</sup> |
+| Trae | ? | ? | ? | ? | ? | ? | ? | ✓s<sup>15</sup> | ? |
+| Trae CN | ? | ? | ? | ? | ? | ? | ? | ✓s<sup>15</sup> | ? |
+| ZCode | ✓t | +s | ? | ✓s | ✓s | ? | +s | ✓d<sup>16</sup> | +t<sup>17</sup> |
+| Oh My Pi | ✓s | +s | ? | ✓v | ✓t<sup>2</sup> | ✓t | ✓d | ✓s<sup>18</sup> | ✓s<sup>19</sup> |
+| Pi Coding Agent | ✓s | +v | ? | ✓v | ✓t<sup>2</sup> | ✓t | ✓s | ◐s<sup>20</sup> | ✓s<sup>21</sup> |
+| CodeBuddy | ? | ✓d | ✓d | ✓s | ✓v | ✓t | ✓d | ✓t<sup>1</sup> | ✓s |
+| OpenClaw | ◐d | +d | ? | ✓s | +s | +s<sup>22</sup> | ✓d | ◐s<sup>23</sup> | ✓s<sup>24</sup> |
+| Hermes | ◐s | +s | ? | ✓v | +s | +s<sup>22</sup> | ✓s | ✓s<sup>25</sup> | ✓s<sup>26</sup> |
+| DeepSeek Harness | ✗s | +s | ? | ✓s | ✓t<sup>2</sup> | +s<sup>27</sup> | +s | ◐s<sup>28</sup> | —t |
+| WorkBuddy | ? | ✓t | ✓t | ✓t | ? | ✓t | ✓t | ✓t<sup>29</sup> | ? |
+| WorkBuddy Pro | ? | ✓t | ✓t | ✓t | ? | ✓t | ✓t | ✓t<sup>29</sup> | ? |
+| OpenCode | ? | ✓t | ✓d | ✓v | ✓t<sup>2</sup> | ✓v | ✓v | ✓t<sup>1</sup> | ✓v<sup>30</sup> |
+| Muse Code | ✓t | +v | ? | ✓t | ✓v | ✓t | ✓v | ✓t<sup>1</sup> | ✓t<sup>31</sup> |
+| Antigravity | ✓v<sup>32</sup> | ✓v | ✓d | ✓v | ✓v | ◐v<sup>33</sup> | ✓v | ✓t<sup>34</sup> | ✓t<sup>35</sup> |
+| Grok | ? | ✓s | ✓d<sup>36</sup> | ? | ? | +s<sup>37</sup> | ✓s | ? | +s<sup>38</sup> |
+
+注：
+
+1. #1386 the session judges its skill-driven run; not rerun
+2. A1 (#1245) records its skill loads; not rerun
+3. #1224 runs the Codex trust pass; not rerun
+4. Cursor IDE: —
+5. Cursor IDE: ✓v
+6. Cursor IDE: ✓t
+7. usage is in the Cursor account dashboard only
+8. soloai refuses agent hooks in the Cursor hook format
+9. one request per model from the session.shutdown totals, priced without long-prompt rates; not run
+10. Qoder bills credits and can write zero token counts
+11. Claude Code-style subagents, transcripts under <id>/subagents/ (qodercli 1.1.78); not run
+12. #1224 writes ~/.qoder-cn/settings.json; not rerun
+13. a subagent works in its own context window, without the conversation; not run
+14. runs from soloai's team-hook bridge, which can block a tool call; Kiro's hook docs
+15. the Task tool starts a fresh subagent; no session variable, so the session names its tool with --tools; not run
+16. the built-in general-purpose subagent works in its own context; not run
+17. refused until soloai writes the hooks.events shape (#1224)
+18. the task tool starts each child as a new agent session (omp 18.12.6); not run
+19. runs from soloai's team-hook bridge, which can block a tool call; OMP's extension source
+20. bare Pi starts no subagent, so its session answers h4 and soloai judges the run in the background through pi at best-effort; the subagent example extension adds one (since 0.24.0); not run
+21. runs from soloai's team-hook bridge, which can block a tool call; Pi's extension source
+22. no Stop hook reaches the dashboard
+23. sessions_spawn with isolated context, in the coding and messaging tool profiles; a tool policy can remove it; not run
+24. runs from soloai's team-hook bridge, which can block a tool call; OpenClaw's plugin source
+25. delegate_task starts a child agent with a fresh conversation; not run
+26. runs from soloai's team-hook bridge, which can block a tool call; Hermes's shell-hook source
+27. zstd session files need a newer Node than 20
+28. the subagent tool with the fresh spawn backend, not fork; the minimal preset leaves it out; not run
+29. CodeBuddy's engine, whose session judges its skill-driven run; not run
+30. runs from soloai's team-hook bridge, which can block a tool call; OpenCode 1.18.23 ran a team hook through it
+31. #1224 writes them to settings.json; not rerun
+32. agy 1.4.8 run_command inherits the environment agy starts in
+33. agy 1.4.10 session read 2026-10-31; it names no model, so its tokens show unpriced
+34. invoke_subagent starts a fresh conversation that gets only its prompt (agy 1.4.8); no session variable, so the session names its tool with --tools; not run
+35. runs from soloai's team-hook bridge, which can block a tool call; the dispatcher hands it a Claude payload
+36. headless --always-approve
+37. usage.json session totals
+38. Claude-shaped ~/.grok/hooks/soloai.json
+
+## 工具实例
+
+团队或成员只能为以下工具添加[实例](./reference.md#团队工具tools)，soloai 拒绝其他任何工具的实例：
+
+- Claude Code (`claude`)
+- Codex CLI (`codex`)
+- Grok (`grok`)
+
+## 在迁移后的主目录启动的工作流步骤
+
+工作流步骤在以下工具上启动时，即使 shell 没有设其后列出的变量，或把它设为另一个目录，也会把它设为 soloai 写入的主目录：`init` 记录的根目录（`toolRoots`），或[记录的主目录](./reference.md#记录的工具主目录soloaitool-homesjson)。记录的目录不存在时，步骤不会启动该工具，失败信息会说明如何修正记录。其他工具沿用 shell 的变量，所以请在设了这些变量的 shell 里启动运行：
+
+- Claude Code (`claude`): `CLAUDE_CONFIG_DIR`
+- Codex CLI (`codex`): `CODEX_HOME`
+- Pi Coding Agent (`pi`): `PI_CODING_AGENT_DIR`
+- CodeBuddy (`codebuddy`): `CODEBUDDY_CONFIG_DIR`
+- Grok (`grok`): `GROK_HOME`

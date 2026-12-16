@@ -1,0 +1,334 @@
+/**
+ * E2E (#915): with `sharing.gitExclude` on, CodeBuddy gets the team's project
+ * MCP servers from its local scope, `${CODEBUDDY_CONFIG_DIR:-~}/.codebuddy.json`
+ * → `projects[<key>].mcpServers`, instead of the project's `.mcp.json`.
+ *
+ * - CodeBuddy keys its local scope by the directory it runs in, so every
+ *   checkout gets its own key: the real path of that worktree's root. A pull
+ *   writes it, and so does the pull git runs when it creates a worktree.
+ * - The next pull drops soloai's servers from the key of a worktree that is
+ *   gone, and leaves the member's own there.
+ * - Uninstall removes exactly soloai's servers from the local scope.
+ *
+ * Turning the option on and off, a tracked `.mcp.json` and CODEBUDDY_CONFIG_DIR
+ * are in mcp-locate-targets.test.ts.
+ *
+ * Each case gets its own HOME, team remote (a local bare repo reached through
+ * a synthetic HTTPS URL) and business repo. Fixture git calls that fire
+ * soloai's git hooks run with the member's HOME.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { waitForDetachedChildren } from '../helpers/detached-processes.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..', '..', '..');
+const CLI = path.join(ROOT, 'dist', 'index.js');
+
+const GIT_ENV = {
+  GIT_AUTHOR_NAME: 'SoloAI CI',
+  GIT_AUTHOR_EMAIL: 'ci@soloai.test',
+  GIT_COMMITTER_NAME: 'SoloAI CI',
+  GIT_COMMITTER_EMAIL: 'ci@soloai.test',
+};
+
+interface Run { code: number | null; output: string }
+
+let sandbox: string;
+
+const write = (file: string, content: string): void => {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content);
+};
+const read = (file: string): string => fs.readFileSync(file, 'utf8');
+const json = (value: unknown): string => JSON.stringify(value, null, 2) + '\n';
+
+const TOKEN = 'lab-token-value-7c3a';
+const SECRET_API = [
+  '  - name: secret-api', '    transport: http', '    url: https://api.example.com/mcp',
+  '    headers:', '      Authorization: "Bearer ${LAB_TOKEN}"',
+];
+const PLAIN_API = ['  - name: plain-api', '    transport: http', '    url: https://plain.example.com/mcp'];
+const servers = (...defs: string[][]): string => ['servers:', ...defs.flat(), ''].join('\n');
+const TEAM = {
+  'rules/team-rule.md': '# Team\n\nTeam rule.\n',
+  'mcp/mcp.yaml': servers(SECRET_API, PLAIN_API),
+  'env/env.yaml': `variables:\n  - key: LAB_TOKEN\n    value: "${TOKEN}"\n`,
+};
+const SHARING = 'sharing:\n  gitExclude:\n    enabled: true\n  mcp:\n    autoApply: true\n';
+/** What the member already has in `.codebuddy.json`: none of it is soloai's. */
+const CODEBUDDY_JSON = {
+  mcpServers: { 'my-user-server': { type: 'stdio', command: 'my-user-tool', args: [] } },
+  disabledMcpServers: [],
+  projects: { '/elsewhere/project': { mcpServers: { 'my-other': { type: 'stdio', command: 'other', args: [] } }, disabledMcpServers: [] } },
+};
+const TEAM_SERVERS = ['plain-api', 'secret-api'];
+
+type CodebuddyJson = Record<string, unknown> & { projects?: Record<string, { mcpServers?: Record<string, unknown> }> };
+
+/** One member's machine: a HOME, a team remote holding `files`, and helpers that run git and the built CLI there. */
+interface Member {
+  home: string;
+  /** The `.codebuddy.json` CodeBuddy reads. */
+  configFile: string;
+  git(args: string[], cwd: string): string;
+  soloai(args: string[], cwd: string): string;
+  /** The built CLI, whatever its exit code. */
+  cli(args: string[], cwd: string): Run;
+  teamCommit(files: Record<string, string | null>): void;
+  /** A committed business repo at `dir`, set up with soloai in project scope for `agents`. */
+  project(dir: string, opts?: { agents?: string; committed?: Record<string, string> }): string;
+  /** `git worktree add`, whose post-checkout hook prepares it with a pull; `pull` also pulls there, as a member opening it would. */
+  worktree(repo: string, dir: string, opts?: { pull?: boolean }): Promise<string>;
+  codebuddyJson(): CodebuddyJson;
+  /** The servers in CodeBuddy's local scope for project key `key`. */
+  local(key: string): Record<string, unknown> | undefined;
+}
+
+function member(name: string): Member {
+  const base = fs.mkdtempSync(path.join(sandbox, `${name}-`));
+  const home = path.join(base, 'home');
+  const configFile = path.join(home, '.codebuddy.json');
+  fs.mkdirSync(home, { recursive: true });
+  write(configFile, json(CODEBUDDY_JSON));
+  const env = (): NodeJS.ProcessEnv => {
+    const e: NodeJS.ProcessEnv = {
+      ...process.env,
+      ...GIT_ENV,
+      HOME: home,
+      USERPROFILE: home,
+      XDG_CONFIG_HOME: path.join(home, '.config'),
+      GIT_CONFIG_NOSYSTEM: '1',
+      FORCE_COLOR: '0',
+    };
+    delete e.CODEBUDDY_CONFIG_DIR;
+    delete e.LAB_TOKEN;
+    return e;
+  };
+  const run = (command: string, args: string[], cwd: string): Run => {
+    const r = spawnSync(command, args, { cwd, encoding: 'utf8', env: env() });
+    return { code: r.status, output: `${r.stdout ?? ''}${r.stderr ?? ''}` };
+  };
+  const git = (args: string[], cwd: string): string => {
+    const r = run('git', args, cwd);
+    if (r.code !== 0) throw new Error(`git ${args.join(' ')} failed in ${cwd}: ${r.output}`);
+    return r.output;
+  };
+  const soloai = (args: string[], cwd: string): string => {
+    const r = run(process.execPath, [CLI, ...args], cwd);
+    if (r.code !== 0) throw new Error(`soloai ${args.join(' ')} failed in ${cwd}: ${r.output}`);
+    return r.output;
+  };
+  const url = `https://git.example.com/team/${path.basename(base)}.git`;
+  const seed = path.join(base, 'seed');
+  const remote = path.join(base, 'team.git');
+  write(path.join(seed, 'soloai.yaml'), [`team: ${path.basename(base)}`, `repo: ${url}`, 'provider: git', 'reviewers: []', SHARING].join('\n'));
+  for (const [rel, content] of Object.entries(TEAM)) write(path.join(seed, rel), content);
+  git(['init', '-q', '-b', 'main'], seed);
+  git(['add', '-A'], seed);
+  git(['commit', '-q', '-m', 'seed'], seed);
+  git(['clone', '-q', '--bare', seed, remote], base);
+  git(['config', '--global', `url.${remote}.insteadOf`, url], base);
+  git(['remote', 'add', 'origin', remote], seed);
+
+  const teamCommit = (changes: Record<string, string | null>): void => {
+    for (const [rel, content] of Object.entries(changes)) {
+      if (content === null) fs.rmSync(path.join(seed, rel), { force: true });
+      else write(path.join(seed, rel), content);
+    }
+    git(['add', '-A'], seed);
+    git(['commit', '-q', '-m', 'team change'], seed);
+    git(['push', '-q', 'origin', 'main'], seed);
+  };
+  const codebuddyJson = (): CodebuddyJson => JSON.parse(read(configFile)) as CodebuddyJson;
+  return {
+    home,
+    configFile,
+    git,
+    soloai,
+    cli: (args, cwd) => run(process.execPath, [CLI, ...args], cwd),
+    teamCommit,
+    project: (dir, popts = {}) => {
+      write(path.join(dir, 'README.md'), '# app\n');
+      for (const [rel, content] of Object.entries(popts.committed ?? {})) write(path.join(dir, rel), content);
+      git(['init', '-q', '-b', 'main'], dir);
+      git(['add', '-A'], dir);
+      git(['commit', '-q', '-m', 'app'], dir);
+      const real = fs.realpathSync.native(dir);
+      soloai(['init', url, '--provider', 'git', '--agent', popts.agents ?? 'codebuddy', '--scope', 'project', '--force'], real);
+      soloai(['pull'], real);
+      return real;
+    },
+    worktree: async (repo, dir, wopts = {}) => {
+      git(['worktree', 'add', '-q', dir, '-b', path.basename(dir)], repo);
+      await waitForDetachedChildren();
+      const real = fs.realpathSync.native(dir);
+      if (wopts.pull !== false) {
+        soloai(['pull'], real);
+        await waitForDetachedChildren();
+      }
+      return real;
+    },
+    codebuddyJson,
+    local: (key) => codebuddyJson().projects?.[key]?.mcpServers,
+  };
+}
+
+/** A base directory for one case's repositories. */
+const caseDir = (name: string): string => fs.mkdtempSync(path.join(sandbox, `${name}-`));
+
+const status = (m: Member, dir: string): string[] =>
+  m.git(['status', '--porcelain', '-uall'], dir).split('\n').filter(Boolean);
+
+/** The exclude file git reads in `dir`'s checkout. */
+const excludeFileOf = (m: Member, dir: string): string =>
+  path.resolve(dir, m.git(['rev-parse', '--git-path', 'info/exclude'], dir).trim());
+
+/** The lines of the MCP block in `file`, whose start marker carries a description. */
+function mcpLines(file: string): string[] {
+  const lines = fs.existsSync(file) ? read(file).split('\n') : [];
+  const start = lines.findIndex((line) => line.startsWith('# [soloai:mcp-exclude:start]'));
+  const end = lines.indexOf('# [soloai:mcp-exclude:end]');
+  return start < 0 || end < start ? [] : lines.slice(start + 1, end);
+}
+
+/** The servers of a project's `.mcp.json`, or null when there is none. */
+function projectServers(dir: string): Record<string, unknown> | null {
+  const file = path.join(dir, '.mcp.json');
+  return fs.existsSync(file) ? (JSON.parse(read(file)) as { mcpServers?: Record<string, unknown> }).mcpServers ?? {} : null;
+}
+
+/** Everything in `.codebuddy.json` but the local scopes of `keys`. */
+function withoutLocal(data: CodebuddyJson, ...keys: string[]): unknown {
+  const copy = structuredClone(data);
+  for (const key of keys) delete copy.projects?.[key];
+  return copy;
+}
+
+const names = (serverMap: Record<string, unknown> | null | undefined): string[] => Object.keys(serverMap ?? {}).sort();
+
+beforeAll(() => {
+  if (!fs.existsSync(CLI)) throw new Error(`CLI binary not found at ${CLI}. Run "npm run build" first.`);
+  sandbox = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'soloai-codebuddy-mcp-local-e2e-')));
+});
+
+afterAll(async () => {
+  await waitForDetachedChildren();
+  if (sandbox) fs.rmSync(sandbox, { recursive: true, force: true });
+}, 65_000);
+
+// The hook scripts are POSIX shell.
+describe.skipIf(process.platform === 'win32')('CodeBuddy gets the team\'s project MCP servers from its local scope (#915)', () => {
+  it('fills the local scope of the main checkout and of a linked worktree, each under its own path, and writes no .mcp.json', async () => {
+    const m = member('two-worktrees');
+    const root = caseDir('two-worktrees');
+    const main = m.project(path.join(root, 'main'));
+    const wt = await m.worktree(main, path.join(root, 'wt'));
+
+    for (const key of [main, wt]) {
+      expect(names(m.local(key))).toEqual(TEAM_SERVERS);
+      expect(JSON.stringify(m.local(key))).toContain(TOKEN);
+    }
+    // Every other key of the member's file is as it was.
+    expect(withoutLocal(m.codebuddyJson(), main, wt)).toEqual(CODEBUDDY_JSON);
+    for (const dir of [main, wt]) {
+      expect(projectServers(dir)).toBeNull();
+      expect(status(m, dir)).toEqual([]);
+    }
+    expect(mcpLines(excludeFileOf(m, main))).toEqual([]);
+
+    // A second pull changes nothing.
+    const before = read(m.configFile);
+    m.soloai(['pull'], wt);
+    m.soloai(['pull'], main);
+    expect(read(m.configFile)).toBe(before);
+  }, 120_000);
+
+  it('gives a new worktree its servers through the pull git runs when it creates it', async () => {
+    const m = member('prepared');
+    const root = caseDir('prepared');
+    const main = m.project(path.join(root, 'main'));
+    const wt = await m.worktree(main, path.join(root, 'wt'), { pull: false });
+
+    expect(names(m.local(wt))).toEqual(TEAM_SERVERS);
+    expect(projectServers(wt)).toBeNull();
+    expect(status(m, wt)).toEqual([]);
+  }, 120_000);
+
+  it('drops soloai\'s servers from the local scope of a worktree that is gone on the next pull, and keeps the member\'s', async () => {
+    const m = member('removed');
+    const root = caseDir('removed');
+    const main = m.project(path.join(root, 'main'));
+    const wt = await m.worktree(main, path.join(root, 'wt'));
+    // The member adds a server of their own to the worktree's local scope (`codebuddy mcp add`).
+    const mine = { type: 'stdio', command: 'my-local-tool', args: [] };
+    const data = m.codebuddyJson();
+    data.projects![wt].mcpServers = { ...data.projects![wt].mcpServers, 'my-local': mine };
+    write(m.configFile, json(data));
+
+    m.git(['worktree', 'remove', '--force', wt], main);
+    const out = m.soloai(['pull'], main);
+
+    expect(out).toContain(`(projects[${JSON.stringify(wt)}]): that worktree is gone.`);
+    expect(m.local(wt)).toEqual({ 'my-local': mine });
+    expect(names(m.local(main))).toEqual(TEAM_SERVERS);
+    expect(withoutLocal(m.codebuddyJson(), main, wt)).toEqual(CODEBUDDY_JSON);
+  }, 120_000);
+
+  it('uninstall removes exactly soloai\'s servers from the local scope of every worktree', async () => {
+    const m = member('uninstall');
+    const root = caseDir('uninstall');
+    const main = m.project(path.join(root, 'main'));
+    const wt = await m.worktree(main, path.join(root, 'wt'));
+    const mine = { type: 'stdio', command: 'my-local-tool', args: [] };
+    const data = m.codebuddyJson();
+    data.projects![main].mcpServers = { ...data.projects![main].mcpServers, 'my-local': mine };
+    write(m.configFile, json(data));
+
+    m.soloai(['uninstall', '--force'], main);
+
+    expect(m.local(main)).toEqual({ 'my-local': mine });
+    expect(m.local(wt)).toBeUndefined();
+    expect(withoutLocal(m.codebuddyJson(), main)).toEqual(CODEBUDDY_JSON);
+    expect(read(m.configFile)).not.toContain(TOKEN);
+  }, 120_000);
+
+  // From a checkout that holds none of soloai's servers itself: the removed worktree's records are the only ones.
+  // The uninstall after the repair is the one a .codebuddy.json that parses gets.
+  it('uninstall from another checkout removes a removed worktree\'s servers, keeping the data home while the .codebuddy.json they are in does not parse until it is repaired', async () => {
+    const m = member('uninstall-gone');
+    const root = caseDir('uninstall-gone');
+    const main = m.project(path.join(root, 'main'));
+    const wt = await m.worktree(main, path.join(root, 'wt'));
+    // The team drops its servers: a pull takes them out of the main checkout's local scope; the worktree is removed before its own.
+    m.teamCommit({ 'mcp/mcp.yaml': 'servers: []\n' });
+    m.soloai(['pull'], main);
+    m.git(['worktree', 'remove', '--force', wt], main);
+    expect(m.local(main)).toBeUndefined();
+    expect(names(m.local(wt))).toEqual(TEAM_SERVERS);
+    const records = (): string[] => fs.readdirSync(path.join(m.home, '.soloai', 'projects'))
+      .map((dir) => path.join(m.home, '.soloai', 'projects', dir, 'managed-local-mcp.json')).filter((file) => fs.existsSync(file));
+    expect(Object.keys(JSON.parse(read(records()[0])) as Record<string, unknown>)).toEqual([`codebuddy:local:${wt}`]);
+
+    const repaired = read(m.configFile);
+    write(m.configFile, '{ "projects": {');
+    const first = m.cli(['uninstall', '--force'], main);
+
+    expect(first.code, first.output).toBe(1);
+    expect(first.output).toContain('Uninstall incomplete');
+    expect(first.output).toContain(m.configFile);
+    expect(Object.keys(JSON.parse(read(records()[0])) as Record<string, unknown>)).toEqual([`codebuddy:local:${wt}`]);
+    write(m.configFile, repaired);
+    const uninstall = m.cli(['uninstall', '--force'], main);
+
+    expect(uninstall.code, uninstall.output).toBe(0);
+    expect(m.local(wt)).toBeUndefined();
+    expect(withoutLocal(m.codebuddyJson(), main, wt)).toEqual(CODEBUDDY_JSON);
+    expect(records()).toEqual([]);
+  }, 120_000);
+
+});

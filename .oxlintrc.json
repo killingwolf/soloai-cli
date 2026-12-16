@@ -1,0 +1,264 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // oxlint's defaults, and import for import/no-cycle: the module graph it needs is built only when import is on here.
+  "plugins": ["typescript", "unicorn", "oxc", "import"],
+  "jsPlugins": ["./oxlint-plugin-soloai/index.js"],
+  "ignorePatterns": [
+    // Agent tooling a member's tools install into the checkout: their skills and hooks, not this repository's source.
+    ".agent/**",
+    ".agents/**",
+    ".claude/**",
+    ".codex/**",
+    ".continue/**",
+    ".cursor/**",
+    ".gemini/**",
+    ".opencode/**",
+    ".pi/**",
+    ".roo/**",
+    ".windsurf/**",
+    // Vendored unchanged from anti-slop, and linted there.
+    "oxlint-plugin-soloai/anti-slop/rules/**",
+    "oxlint-plugin-soloai/anti-slop/shared/**",
+    "oxlint-plugin-soloai/anti-slop/vendor/**"
+  ],
+  "categories": {
+    "suspicious": "warn",
+    "perf": "warn"
+  },
+  "rules": {
+    "no-unused-vars": [
+      "warn",
+      {
+        "argsIgnorePattern": "^_",
+        "varsIgnorePattern": "^_",
+        "ignoreRestSiblings": true
+      }
+    ],
+    "typescript/no-floating-promises": "warn",
+    "typescript/no-misused-promises": "warn",
+    // A promise returned from inside try settles after its catch and finally ran: return await it there.
+    "typescript/return-await": ["warn", "error-handling-correctness-only"],
+    // Prefer includes() when checking for a collection member.
+    "unicorn/prefer-includes": "warn",
+    // Prefer a predicate search when only the existence of a match matters.
+    "unicorn/prefer-array-some": "warn",
+    // These Unicorn rules are not covered by the pinned categories; keep
+    // their policy explicit even while the current tree is clean.
+    "unicorn/prefer-array-flat": "warn",
+    "unicorn/prefer-array-flat-map": "warn",
+    "unicorn/prefer-string-trim-start-end": "warn",
+    // A switch default already handles the generic JSON webhook; a duplicate
+    // `case 'json'` obscures that there is no separate JSON branch.
+    "unicorn/no-useless-switch-case": "warn",
+    // Exact string lookups should use indexOf() rather than allocating a
+    // predicate for findIndex().
+    "unicorn/prefer-array-index-of": "warn",
+    "typescript/no-base-to-string": "off",
+    "typescript/no-duplicate-type-constituents": "off",
+    "typescript/no-implied-eval": "off",
+    "typescript/no-meaningless-void-operator": "off",
+    "typescript/no-redundant-type-constituents": "off",
+    "typescript/await-thenable": "off",
+    "typescript/require-array-sort-compare": "off",
+    "typescript/restrict-template-expressions": "off",
+    "typescript/unbound-method": "off",
+    // The suspicious/perf categories also reach these type-aware rules; only
+    // no-floating-promises, no-misused-promises (#863) and return-await are on.
+    "typescript/no-unsafe-type-assertion": "off",
+    "typescript/no-unnecessary-type-assertion": "off",
+    "typescript/no-unnecessary-type-conversion": "off",
+    "typescript/consistent-return": "off",
+    "typescript/no-unnecessary-boolean-literal-compare": "warn",
+    "typescript/no-unnecessary-template-expression": "off",
+    "typescript/no-unnecessary-type-arguments": "off",
+    "typescript/no-unnecessary-type-parameters": "off",
+    // Sequential awaits are deliberate in a CLI (git, prompts, ordered
+    // writes); the rule can't tell an intentional ordering dependency from
+    // a parallelizable loop.
+    "no-await-in-loop": "off",
+    // All prod sort sites sort a local array built in the same function;
+    // none mutates a caller's array, so the in-place warning doesn't apply.
+    "unicorn/no-array-sort": "off",
+    // Unlike sorting, reversal is required to stay non-mutating so future
+    // callers cannot observe an incidental in-place change to a local copy.
+    "unicorn/no-array-reverse": "warn",
+    // Moves closures to outer scope; a style preference, not a bug class.
+    "unicorn/consistent-function-scoping": "off",
+    // Conflicts with this repo's own `_` convention (`_setLogFilePath`,
+    // `_resetState`).
+    "no-underscore-dangle": "off",
+    // Micro-optimization, not worth the churn.
+    "oxc/no-map-spread": "off",
+    // Pull deletes a delivered copy and its record entry together (#1577).
+    "soloai/remove-delivered": "error",
+    // An attempt's result file is written masked, through AttemptResult.write.
+    "soloai/attempt-result-writes": "error",
+    // A step's work is committed with untrustedGit, so no hook it planted runs on the host.
+    "soloai/untrusted-finish-git": "error",
+    "soloai/git-exit-code": "error",
+    "soloai/piped-git": "error",
+    "soloai/spawn-command": "error",
+    // readline re-emits a socket's or stream's errors on its interface, and throws them when nothing listens there.
+    "soloai/readline-error": "error",
+    "soloai/attempt-abort": "error",
+    "soloai/attempt-reattach": "error",
+    // Linux answers from /proc the process reads macOS runs ps for, and the agent wait budget counts only what it is told on Linux.
+    "soloai/process-reads": "error",
+    // A ChildProcess built with new backs no process, and its kill signals pid 0: the process group of the whole run.
+    "soloai/unspawned-child": "error",
+    // process.kill(0) signals the caller's own process group, -1 every process it may signal, and so does a failed spawn's kill on Node 20: a signal goes through process-group.
+    "soloai/signal-owner": "error",
+    // A recursive readdir enters a link to a folder: out of the folder it lists, or round a loop that never ends.
+    "soloai/recursive-readdir": "error",
+    // A step writes the paths the engine reads; a FIFO it leaves there would block a plain read past every deadline.
+    "soloai/regular-file-reads": "error",
+    // Opening a FIFO for writing blocks until a reader comes, as a read blocks until a writer does.
+    "soloai/step-path-writes": "error",
+    // getUserHome owns the HOME / USERPROFILE fallback that keeps Windows paths safe.
+    "soloai/home-env": "error",
+    "soloai/learnings-root": "error",
+    "soloai/configured-tool-paths": "error",
+    "soloai/config-load-options": "error",
+    "soloai/launch-env": "error",
+    "soloai/attempt-marker-reads": "error",
+    "soloai/launch-through-workflows": "error",
+    "soloai/workflow-boundaries": "error",
+    "soloai/no-provider-merge": "error",
+    "soloai/windows-tests": "error",
+    "soloai/launcher-conformance": "error",
+    "soloai/rules-locate": "error",
+    "soloai/workflow-failure-codes": "error",
+    "soloai/tool-facts": "error",
+    // A tool family builds argv and reads output, and never starts a process; its index.ts exports only `family`.
+    "soloai/tool-family-shape": "error",
+    // packages/* never imports src/, src/ never imports a runtime package, and a package is reached only by its name.
+    "soloai/package-boundaries": "error",
+    // A runtime serves protocol 1 only through @soloai/runtime-kit: no request loop or op end of its own.
+    "soloai/runtime-serve": "error",
+    // A package's test reaches its own package only through the module it is named after, src/testing/ and the package's exports.
+    "soloai/test-seams": "error",
+    // TOOLS, LAUNCH_ADAPTERS and ADAPTER_REGISTRY are read only through src/tool-registry.ts.
+    "soloai/tool-registry": "error",
+    // A test mocks a module where it is defined: a mock of a re-export misses package code that imports the module itself.
+    "soloai/mock-source": "error",
+    // parseYaml returns JSON values; yaml's own parse can return a Set, Buffer or Date.
+    "soloai/yaml-parse": "error",
+    // gray-matter enables a JavaScript eval() engine by default and caches mutable parse results globally.
+    "soloai/frontmatter-parse": "error",
+    "soloai/uncached-entry": "error",
+    // Startup and the facts modules load a tool family's facts only; its adapters, launch profiles and schemas load on first use.
+    "soloai/family-facts": "error",
+    // git worktree remove --force deletes every worktree inside the one it removes: only removeWorktree removes one, and refuses that.
+    "soloai/worktree-removal": "error",
+    // V2 has priority over V1: the OpenCode major soloai takes where it reads none is ASSUMED_OPENCODE_MAJOR, decided once.
+    "soloai/opencode-major": "error",
+    "soloai/shipped-tool-ids": "error",
+    // toolCommandEnv decides which variables start a tool's command in which home; a variable set elsewhere skips an instance's own or its recorded home.
+    "soloai/tool-home-env": "error",
+    // A reducer that copies its accumulator each step is quadratic.
+    "oxc/no-accumulating-spread": "error",
+    // The generic rules of anti-slop (#828), vendored in
+    // oxlint-plugin-soloai/anti-slop. Production code only: see overrides.
+    "soloai/no-array-filter-map": "error",
+    "soloai/no-chained-type-assertions": "error",
+    "soloai/no-conditional-empty-object-spread": "error",
+    "soloai/no-known-value-widening": "error",
+    "soloai/no-module-mocking": "error",
+    "soloai/no-object-parameters": "error",
+    "soloai/no-reduce-accumulator-copy": "error",
+    "soloai/no-reflect-apply": "error",
+    "soloai/no-reflect-get": "error",
+    "soloai/no-runtime-typeof": "error",
+    "soloai/no-shape-in-symbol-names": "error",
+    "soloai/no-unknown-parameters": "error",
+    "soloai/no-unknown-returns": "error",
+    "soloai/no-unknown-type-aliases": "error",
+    "soloai/no-unsafe-dictionary-type": "error",
+    "soloai/no-widen-then-assert": "error",
+    "soloai/require-readable-spacing": "error",
+    "soloai/require-safety-comment-for-type-assertion": "error",
+    // CONTRIBUTING: comments explain why, not what.
+    "soloai/no-low-value-comments": "error",
+    // A suppression with no reason can't be reviewed or removed later.
+    "soloai/suppression-reason": "error",
+    // `fs.readFile` off a default import is how this repository reads files; the rule would flag every one.
+    "import/no-named-as-default-member": "off"
+  },
+  "overrides": [
+    {
+      // No import cycle in production source: a module in a cycle can be read before it is initialized, and a cycle
+      // joins two concepts that should have one owner. A cycle of type-only imports is allowed: it is erased.
+      "files": ["src/**", "packages/*/src/**"],
+      "excludeFiles": ["src/__tests__/**", "**/*.test.ts", "src/testing/**", "packages/*/src/testing/**"],
+      "rules": { "import/no-cycle": ["error", { "ignoreTypes": true }] }
+    },
+    {
+      // The anti-slop rules hold production code. Tests build partial and
+      // malformed values on purpose, and CONTRIBUTING asks them to mock
+      // external I/O (git, fetch, child_process) at the module boundary.
+      "files": ["src/__tests__/**", "**/*.test.ts", "oxlint-plugin-soloai/test/**"],
+      "rules": {
+        "soloai/no-array-filter-map": "off",
+        "soloai/no-chained-type-assertions": "off",
+        "soloai/no-conditional-empty-object-spread": "off",
+        "soloai/no-known-value-widening": "off",
+        "soloai/no-module-mocking": "off",
+        "soloai/no-object-parameters": "off",
+        "soloai/no-reduce-accumulator-copy": "off",
+        "soloai/no-reflect-apply": "off",
+        "soloai/no-reflect-get": "off",
+        "soloai/no-runtime-typeof": "off",
+        "soloai/no-shape-in-symbol-names": "off",
+        "soloai/no-unknown-parameters": "off",
+        "soloai/no-unknown-returns": "off",
+        "soloai/no-unknown-type-aliases": "off",
+        "soloai/no-unsafe-dictionary-type": "off",
+        "soloai/no-widen-then-assert": "off",
+        "soloai/require-readable-spacing": "off",
+        "soloai/require-safety-comment-for-type-assertion": "off"
+      }
+    },
+    {
+      // A package's src/testing/ is test support, which soloai/package-boundaries keeps everything that ships from
+      // importing, so it builds the loose records tests build.
+      "files": ["src/testing/**", "packages/*/src/testing/**"],
+      "rules": {
+        "soloai/no-unsafe-dictionary-type": "off"
+      }
+    },
+    {
+      // Paseo is a prerequisite the member installs: soloai-runtime-paseo loads its client from that install
+      // (daemon/client.ts), so shipped code imports only its types, and the bundle holds none of its code.
+      "files": ["packages/runtime-paseo/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@getpaseo/*", "ws"],
+                "allowTypeImports": true,
+                "message": "Import only types from Paseo's packages: the runtime loads them from the member's Paseo install (daemon/client.ts)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/runtime-paseo/src/testing/**", "packages/runtime-paseo/src/**/*.test.ts"],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    },
+    {
+      "files": ["src/__tests__/**"],
+      "rules": {
+        "typescript/no-misused-promises": [
+          "warn",
+          { "checksVoidReturn": { "arguments": false } }
+        ]
+      }
+    }
+  ]
+}

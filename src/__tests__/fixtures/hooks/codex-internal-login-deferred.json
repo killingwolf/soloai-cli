@@ -1,0 +1,84 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -lc \"soloai hook-dispatch session-start --tool codex-internal 2>/dev/null\" || true",
+            "statusMessage": "soloai-SessionStart",
+            "commandWindows": "cmd.exe /d /s /c \"soloai hook-dispatch session-start --tool codex-internal 2>nul & exit /b 0\"",
+            "timeout": 15,
+            "additionalContextLimit": 0
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -lc \"soloai hook-dispatch stop --tool codex-internal 2>/dev/null\" || true",
+            "statusMessage": "soloai-Stop",
+            "commandWindows": "cmd.exe /d /s /c \"soloai hook-dispatch stop --tool codex-internal 2>nul & exit /b 0\"",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -x \"$HOME/.soloai/bin/soloai\" ]; then SOLOAI_HOOK_LOGIN=deferred \"$HOME/.soloai/bin/soloai\" hook-dispatch post-tool-use --tool codex-internal 2>/dev/null; else bash -lc \"soloai hook-dispatch post-tool-use --tool codex-internal 2>/dev/null\"; fi || true",
+            "statusMessage": "soloai-PostToolUse",
+            "commandWindows": "cmd.exe /d /s /c \"soloai hook-dispatch post-tool-use --tool codex-internal 2>nul & exit /b 0\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -x \"$HOME/.soloai/bin/soloai\" ]; then SOLOAI_HOOK_LOGIN=deferred \"$HOME/.soloai/bin/soloai\" hook-dispatch prompt-submit --tool codex-internal 2>/dev/null; else bash -lc \"soloai hook-dispatch prompt-submit --tool codex-internal 2>/dev/null\"; fi || true",
+            "statusMessage": "soloai-UserPromptSubmit",
+            "commandWindows": "cmd.exe /d /s /c \"soloai hook-dispatch prompt-submit --tool codex-internal 2>nul & exit /b 0\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -lc \"soloai hook-dispatch subagent-stop --tool codex-internal 2>/dev/null\" || true",
+            "statusMessage": "soloai-SubagentStop",
+            "commandWindows": "cmd.exe /d /s /c \"soloai hook-dispatch subagent-stop --tool codex-internal 2>nul & exit /b 0\"",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -lc \"soloai hook-dispatch subagent-start --tool codex-internal 2>/dev/null\" || true",
+            "statusMessage": "soloai-SubagentStart",
+            "commandWindows": "cmd.exe /d /s /c \"soloai hook-dispatch subagent-start --tool codex-internal 2>nul & exit /b 0\"",
+            "timeout": 15,
+            "additionalContextLimit": 0
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "@soloai/tool-opencode",
+  "private": true,
+  "type": "module",
+  "description": "OpenCode: its descriptor, launch profile, session platform and token format; bundled into soloai-cli.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./facts": "./src/facts.ts",
+    "./testing": "./src/testing/index.ts"
+  }
+}

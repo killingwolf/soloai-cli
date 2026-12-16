@@ -1,0 +1,96 @@
+import type { DescriptorIds, ToolDescriptor } from '@soloai/tool-core/definition';
+import { BUILT_IN_FACTS } from '@soloai/tool-definitions/facts';
+import type { StoredSessionPlatform } from './session-flow/adapters/platform-facts.js';
+import type { TokenFormatId } from './token-usage/index.js';
+import type { LaunchAdapterId } from './launch-registry.js';
+
+/** What a shipped tool's descriptor names: only built-in tools, and rows the app's launch, session and token tables declare. */
+type ShippedIds = DescriptorIds & { readonly tool: ToolId; readonly launch: LaunchAdapterId; readonly platform: StoredSessionPlatform; readonly tokens: TokenFormatId };
+
+/** A built-in tool's descriptor: each id it names resolves to a row soloai has. */
+export type ShippedDescriptor = ToolDescriptor<ShippedIds>;
+
+/**
+ * Every built-in tool. Adding a tool starts here and in its family package (`packages/tool-<family>/`): `TOOLS` then
+ * needs its `BUILT_IN_FACTS` reference (its family's `./facts` entry), and the type check lists every other table that must decide it. Custom tools in a team's `toolPaths` stay plain strings.
+ */
+export const TOOL_IDS = [
+  'claude',
+  'codex',
+  'cursor',
+  'copilot',
+  'joycode',
+  'qoder',
+  'qoder-cn',
+  'kiro',
+  'trae',
+  'trae-cn',
+  'zcode',
+  'omp',
+  'pi',
+  'codebuddy',
+  'openclaw',
+  'hermes',
+  'dsh',
+  'workbuddy',
+  'workbuddypro',
+  'opencode',
+  'muse',
+  'agy',
+  'grok',
+] as const;
+
+/** A built-in tool (`TOOL_IDS`). */
+export type ToolId = (typeof TOOL_IDS)[number];
+
+/**
+ * The launch adapters that build a workflow step's launch: a step runs a tool whose `launch` names one. tools.type-test.ts
+ * holds it to the adapters, which load each family's behaviour.
+ */
+export const STEP_LAUNCH_ADAPTERS = ['claude', 'codex', 'opencode', 'codebuddy', 'agy', 'grok'] as const satisfies readonly LaunchAdapterId[];
+
+export const TOOLS = {
+  claude: BUILT_IN_FACTS.claude.tools.claude,
+  codex: BUILT_IN_FACTS.codex.tools.codex,
+  cursor: BUILT_IN_FACTS.cursor.tools.cursor,
+  copilot: BUILT_IN_FACTS.copilot.tools.copilot,
+  joycode: BUILT_IN_FACTS.joycode.tools.joycode,
+  qoder: BUILT_IN_FACTS.qoder.tools.qoder,
+  'qoder-cn': BUILT_IN_FACTS.qoder.tools['qoder-cn'],
+  kiro: BUILT_IN_FACTS.kiro.tools.kiro,
+  trae: BUILT_IN_FACTS.trae.tools.trae,
+  'trae-cn': BUILT_IN_FACTS.trae.tools['trae-cn'],
+  zcode: BUILT_IN_FACTS.zcode.tools.zcode,
+  omp: BUILT_IN_FACTS.pi.tools.omp,
+  pi: BUILT_IN_FACTS.pi.tools.pi,
+  codebuddy: BUILT_IN_FACTS.codebuddy.tools.codebuddy,
+  openclaw: BUILT_IN_FACTS.openclaw.tools.openclaw,
+  hermes: BUILT_IN_FACTS.hermes.tools.hermes,
+  dsh: BUILT_IN_FACTS.dsh.tools.dsh,
+  workbuddy: BUILT_IN_FACTS.codebuddy.tools.workbuddy,
+  workbuddypro: BUILT_IN_FACTS.codebuddy.tools.workbuddypro,
+  opencode: BUILT_IN_FACTS.opencode.tools.opencode,
+  muse: BUILT_IN_FACTS.muse.tools.muse,
+  agy: BUILT_IN_FACTS.agy.tools.agy,
+  grok: BUILT_IN_FACTS.grok.tools.grok,
+} as const satisfies Record<ToolId, ShippedDescriptor>;
+
+type Entry<T extends ToolId> = (typeof TOOLS)[T];
+
+/** A tool whose user rules are `inline` and that has no user blocks file to hold them. `never` while every tool has one. */
+export type InlineRulesWithoutBlocksFile = {
+  [T in ToolId]: Entry<T>['rules']['user'] extends { readonly channel: 'inline' }
+    ? (Entry<T>['blocks']['user'] extends { readonly channel: 'file' } ? never : T) : never
+}[ToolId];
+
+/** A tool whose two scopes name different MCP formats. `never` while each tool has one (`mcpFormatOf`). */
+export type ToolsWithTwoMcpFormats = {
+  [T in ToolId]: Entry<T>['mcp']['user'] extends { readonly format: infer U }
+    ? (Entry<T>['mcp']['project'] extends { readonly format: infer P } ? ([U] extends [P] ? ([P] extends [U] ? never : T) : T) : never)
+    : never
+}[ToolId];
+
+/** Tools soloai renders agents for in either scope: what `renderForTool` takes. */
+export type AgentToolId = {
+  [T in ToolId]: Entry<T>['agents'] extends { readonly user: 'none' | 'unknown'; readonly project: 'none' | 'unknown' } ? never : T
+}[ToolId];

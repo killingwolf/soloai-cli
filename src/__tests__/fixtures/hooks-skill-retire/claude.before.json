@@ -1,0 +1,84 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -lc \"soloai hook-dispatch session-start --tool claude 2>/dev/null\" || true"
+          }
+        ],
+        "description": "[soloai] Hook dispatch session-start"
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -lc \"soloai hook-dispatch stop --tool claude 2>/dev/null\" || true"
+          }
+        ],
+        "description": "[soloai] Hook dispatch stop"
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -lc \"soloai hook-dispatch post-tool-use --tool claude 2>/dev/null\" || true"
+          }
+        ],
+        "description": "[soloai] Hook dispatch post-tool-use wildcard"
+      },
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -lc \"soloai hook-dispatch post-tool-use --tool claude --matcher Skill 2>/dev/null\" || true"
+          }
+        ],
+        "description": "[soloai] Hook dispatch post-tool-use Skill"
+      },
+      {
+        "matcher": "TodoWrite",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -lc \"soloai hook-dispatch post-tool-use --tool claude --matcher TodoWrite 2>/dev/null\" || true"
+          }
+        ],
+        "description": "[soloai] Hook dispatch post-tool-use TodoWrite"
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -lc \"soloai hook-dispatch prompt-submit --tool claude 2>/dev/null\" || true"
+          }
+        ],
+        "description": "[soloai] Hook dispatch prompt-submit"
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -lc \"soloai hook-dispatch subagent-stop --tool claude 2>/dev/null\" || true"
+          }
+        ],
+        "description": "[soloai] Hook dispatch subagent-stop"
+      }
+    ]
+  }
+}

@@ -1,0 +1,650 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import path from 'node:path';
+import os from 'node:os';
+import { EventEmitter } from 'node:events';
+import fse from 'fs-extra';
+
+/** Compile the generated module without rewriting its exports. */
+function assertValidJs(src: string): void {
+  expect(() => loadPluginDefinition(src)).not.toThrow();
+}
+
+vi.mock('@soloai/shared/log', () => ({
+  log: { info: vi.fn(), success: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(), dim: vi.fn() },
+}));
+
+import {
+  resolveOpencodePluginDir,
+  injectOpencodeHooks,
+  removeOpencodeHooks,
+  removeOpencodeAgentHook,
+  buildPluginSource,
+  OPENCODE_HOOK_FILE,
+} from '../opencode-hooks.js';
+import { reconcileHooksToAllTools } from '../hooks.js';
+import { loadOpencodePlugin, loadPluginDefinition, loadV2Plugin } from './helpers/opencode-plugin.js';
+import { bridgedTeamHookFile } from '../bridged-team-hooks.js';
+import { log } from '@soloai/shared/log';
+import * as builtinHooks from '../builtin-hooks.js';
+
+describe('resolveOpencodePluginDir', () => {
+  it('project scope → <base>/.opencode/plugin', () => {
+    expect(resolveOpencodePluginDir('/repo', 'project')).toBe(path.join('/repo', '.opencode', 'plugin'));
+  });
+  it('user scope → the plugin directory of OpenCode\'s config home, which XDG_CONFIG_HOME moves', () => {
+    vi.stubEnv('XDG_CONFIG_HOME', '');
+    vi.stubEnv('OPENCODE_CONFIG_DIR', '');
+    expect(resolveOpencodePluginDir('/elsewhere', 'user')).toBe(path.join(os.homedir(), '.config', 'opencode', 'plugin'));
+    vi.stubEnv('XDG_CONFIG_HOME', path.join(os.tmpdir(), 'xdg'));
+    expect(resolveOpencodePluginDir('/elsewhere', 'user')).toBe(path.join(os.tmpdir(), 'xdg', 'opencode', 'plugin'));
+    vi.unstubAllEnvs();
+  });
+});
+
+describe('buildPluginSource', () => {
+  const src = buildPluginSource();
+  it.each(['linux', 'win32'])('dispatches through the installed Node entry without a shell on %s', async (platform) => {
+    const entry = platform === 'win32' ? 'C:\\Program Files\\soloai\\index.js' : '/opt/team ai/index.js';
+    const resolver = vi.spyOn(builtinHooks, 'resolveCliEntry').mockReturnValue(entry);
+    const spawn = vi.fn((_command: string, _args: string[], _options: Record<string, unknown>) => {
+      const child = new EventEmitter() as any;
+      child.stdout = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.stdin = { write: vi.fn(), end: () => queueMicrotask(() => child.emit('close', 0)) };
+      return child;
+    });
+    try {
+      const plugin = loadPluginDefinition(buildPluginSource(), { __childProcess: { spawn }, process: { platform } });
+      const hooks = await plugin.server({ directory: '/work/proj' });
+      await hooks.event({ event: { type: 'session.created' } });
+      expect(spawn).toHaveBeenCalledExactlyOnceWith(process.execPath,
+        [entry, 'hook-dispatch', 'session-start', '--tool', 'opencode'],
+        expect.objectContaining({ windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] }));
+      expect(spawn.mock.calls[0][2]).not.toHaveProperty('shell', true);
+    } finally {
+      resolver.mockRestore();
+    }
+  });
+  it('loads as a default plugin definition for both OpenCode APIs', async () => {
+    const plugin = loadPluginDefinition(src);
+    expect(plugin.id).toBe('soloai.hooks');
+    expect(typeof plugin.server).toBe('function');
+    expect(typeof plugin.setup).toBe('function');
+    const hooks = await plugin.server({ directory: '/work/proj' });
+    expect(typeof hooks.event).toBe('function');
+  });
+  it('maps the four Claude built-in events to OpenCode events and soloai dispatch', () => {
+    expect(src).toContain("event.type === 'session.created'");
+    expect(src).toContain("dispatch('session-start',");
+    expect(src).toContain("event.type === 'session.idle'");
+    expect(src).toContain("dispatch('stop',");
+    expect(src).toContain("'chat.message'");
+    expect(src).toContain("'prompt-submit'");
+    expect(src).toContain("'tool.execute.after'");
+    expect(src).toContain("'post-tool-use'");
+  });
+  it('spawns soloai hook-dispatch with hidden Windows consoles and swallowed errors', () => {
+    expect(src).toContain("'hook-dispatch'");
+    expect(src).toContain("'--tool', 'opencode'");
+    expect(src).toContain("import('node:child_process')");
+    expect(src).toContain('windowsHide: true');
+    expect(src).not.toContain('.quiet().nothrow()');
+  });
+  it('forwards a STDIN payload (cwd + per-event fields) through child_process', () => {
+    // cwd comes from the plugin ctx (directory / worktree), fed on STDIN so the
+    // provider-config gate and track/hint handlers work.
+    expect(src).toContain('directory');
+    expect(src).toContain('worktree');
+    expect(src).toContain('JSON.stringify({ cwd');
+    expect(src).toContain('child.stdin.write(stdin)');
+    expect(src).not.toContain('new Response(stdin)');
+  });
+  it('sends OpenCode\'s own tool ids on one wildcard pass, with no matcher-scoped pass (#1221)', () => {
+    expect(src).toContain('tool_name: tool,');
+    expect(src).not.toContain('TOOL_MATCHER');
+    expect(src).not.toContain("'--matcher'");
+    expect(src).not.toContain("skill: 'Skill'");
+  });
+  it('forwards tool_name / tool_input on post-tool-use and prompt on chat.message', () => {
+    expect(src).toContain('tool_name');
+    expect(src).toContain('tool_input');
+    expect(src).toContain('prompt');
+  });
+  it('is syntactically valid JavaScript', () => {
+    assertValidJs(src);
+  });
+
+  it('does not retain child-process listeners across repeated dispatches', async () => {
+    const spawns: Array<{ child: any; options: any }> = [];
+    const fakeSpawn = vi.fn((_command: string, _args: string[], options: any) => {
+      const child = new EventEmitter() as any;
+      child.stdin = {
+        write: vi.fn(),
+        end: vi.fn(() => Promise.resolve().then(() => child.emit('close', 0))),
+      };
+      spawns.push({ child, options });
+      return child;
+    });
+    const plugin = loadPluginDefinition(src, {
+      __childProcess: { spawn: fakeSpawn },
+      process: { platform: 'win32' },
+    });
+    const hooks = await plugin.server({ directory: 'C:/workspace' });
+
+    for (let i = 0; i < 12; i += 1) {
+      await hooks.event({ event: { type: 'session.created' } });
+    }
+
+    expect(fakeSpawn).toHaveBeenCalledTimes(12);
+    expect(spawns.every(({ options }) => options.windowsHide === true)).toBe(true);
+    expect(spawns.every(({ options }) => options.stdio[0] === 'pipe')).toBe(true);
+    expect(spawns.every(({ child }) => child.listenerCount('close') === 0)).toBe(true);
+    expect(spawns.every(({ child }) => child.listenerCount('error') === 0)).toBe(true);
+  });
+
+});
+
+// #884: every dispatch carries the host session, so recall attribution joins
+// the OpenCode session instead of a pid fallback.
+describe('OpenCode plugin: bridge payloads (#884)', () => {
+  const PARENT = 'ses_parent';
+  const CHILD = 'ses_child';
+
+  it('sends the host session id on session start, prompt submission and Stop', async () => {
+    const { hooks, dispatches } = await loadOpencodePlugin({ directory: '/work/proj' });
+    await hooks.event({ event: { type: 'session.created', properties: { sessionID: PARENT, info: { id: PARENT } } } });
+    // Older hosts: session.created carries only the session info.
+    await hooks.event({ event: { type: 'session.created', properties: { info: { id: CHILD, parentID: PARENT } } } });
+    await hooks['chat.message']({ sessionID: PARENT }, { parts: [{ type: 'text', text: '/retry now' }] });
+    await hooks.event({ event: { type: 'session.idle', properties: { sessionID: PARENT } } });
+
+    expect(dispatches.map((d) => [d.args[2], d.payload])).toEqual([
+      ['session-start', { cwd: '/work/proj', session_id: PARENT }],
+      ['session-start', { cwd: '/work/proj', session_id: CHILD }],
+      ['prompt-submit', { cwd: '/work/proj', session_id: PARENT, prompt: '/retry now' }],
+      ['stop', { cwd: '/work/proj', session_id: PARENT }],
+    ]);
+  });
+
+  it('sends PostToolUse with the session, the tool output and a status normalized from what the host reports', async () => {
+    const { hooks, dispatches } = await loadOpencodePlugin({ directory: '/work/proj' });
+    const after = hooks['tool.execute.after'];
+    await after({ tool: 'bash', sessionID: PARENT, callID: 'c1', args: { command: 'cat a.md' } },
+      { title: 'cat a.md', output: 'hello', metadata: { exit: 0, output: 'hello' } });
+    await after({ tool: 'bash', sessionID: PARENT, callID: 'c2', args: { command: 'cat b.md' } },
+      { title: 'cat b.md', output: 'cat: b.md: No such file', metadata: { exit: 1 } });
+    // Only bash reports an exit code; the other tools have no status to read.
+    await after({ tool: 'read', sessionID: PARENT, callID: 'c3', args: { filePath: '/kb/a.md' } },
+      { title: 'a.md', output: '<path>/kb/a.md</path>', metadata: {} });
+
+    expect(dispatches.map((d) => d.payload)).toEqual([
+      { cwd: '/work/proj', session_id: PARENT, tool_name: 'bash', tool_input: { command: 'cat a.md' }, tool_response: 'hello', tool_status: 'success' },
+      { cwd: '/work/proj', session_id: PARENT, tool_name: 'bash', tool_input: { command: 'cat b.md' }, tool_response: 'cat: b.md: No such file', tool_status: 'failure' },
+      { cwd: '/work/proj', session_id: PARENT, tool_name: 'read', tool_input: { filePath: '/kb/a.md' }, tool_response: '<path>/kb/a.md</path>', tool_status: 'unknown' },
+    ]);
+  });
+
+  it('still dispatches when the host passes no output or session (older OpenCode)', async () => {
+    const { hooks, dispatches } = await loadOpencodePlugin({ directory: '/work/proj' });
+    await hooks['tool.execute.after']({ tool: 'bash' });
+    await hooks.event({ event: { type: 'session.idle' } });
+    expect(dispatches.map((d) => d.payload)).toEqual([
+      { cwd: '/work/proj', tool_name: 'bash', tool_input: {}, tool_status: 'unknown' },
+      { cwd: '/work/proj' },
+    ]);
+  });
+
+  it('turns a task completion into a link from the child session to its parent', async () => {
+    const { hooks, dispatches } = await loadOpencodePlugin({ directory: '/work/proj' });
+    await hooks['tool.execute.after']({ tool: 'task', sessionID: PARENT, callID: 'c1', args: { prompt: 'find docs' } },
+      { title: 'find docs', output: '<task id="ses_child" state="completed">', metadata: { sessionId: CHILD, parentSessionId: PARENT, model: {} } });
+    // Older hosts: the metadata names only the child; the task ran in the parent.
+    await hooks['tool.execute.after']({ tool: 'task', sessionID: PARENT, callID: 'c2', args: {} },
+      { title: 'x', output: '', metadata: { sessionId: 'ses_child2' } });
+    // No child id: no link.
+    await hooks['tool.execute.after']({ tool: 'task', sessionID: PARENT, callID: 'c3', args: {} }, { title: 'x', output: '', metadata: {} });
+
+    expect(dispatches.map((d) => d.payload.session_link)).toEqual([
+      { child: CHILD, parent: PARENT },
+      { child: 'ses_child2', parent: PARENT },
+      undefined,
+    ]);
+  });
+
+  it('sets SOLOAI_AGENT_SESSION_ID in the bash environment to the session the command runs in', async () => {
+    const { hooks } = await loadOpencodePlugin({ directory: '/work/proj' });
+    const output = { env: { KEEP: '1' } as Record<string, string> };
+    await hooks['shell.env']({ cwd: '/work/proj', sessionID: CHILD, callID: 'c1' }, output);
+    expect(output.env).toEqual({ KEEP: '1', SOLOAI_AGENT_SESSION_ID: CHILD });
+
+    // A terminal with no session: nothing to name.
+    const pty = { env: {} as Record<string, string> };
+    await hooks['shell.env']({ cwd: '/work/proj' }, pty);
+    expect(pty.env).toEqual({});
+  });
+});
+
+describe('OpenCode plugin: the team\'s hooks', () => {
+  let home: string;
+  let prevHome: string | undefined;
+  beforeEach(async () => {
+    home = await fse.mkdtemp(path.join(os.tmpdir(), 'soloai-opencode-team-'));
+    prevHome = process.env.HOME;
+    process.env.HOME = home;
+  });
+  afterEach(async () => {
+    process.env.HOME = prevHome;
+    await fse.remove(home);
+  });
+  const teamHooksOn = (...events: string[]) => fse.outputJson(bridgedTeamHookFile('opencode'), {
+    hooks: Object.fromEntries(events.map((event) => [event, [{ matcher: '*', hooks: [{ type: 'command', command: 'true' }] }]])),
+  });
+  const reply = (replies: Record<string, unknown>) => (args: string[]) =>
+    args.includes('--team-hooks') && replies[args[2]] ? JSON.stringify(replies[args[2]]) : '';
+  const team = (dispatches: { args: string[]; payload: Record<string, unknown> }[]) =>
+    dispatches.filter((d) => d.args.includes('--team-hooks')).map((d) => [d.args[2], d.payload]);
+
+  it('V1: a PreToolUse team hook that refuses fails the tool call with its reason', async () => {
+    await teamHooksOn('PreToolUse');
+    const { hooks, dispatches } = await loadOpencodePlugin({ directory: '/work/proj' }, reply({ PreToolUse: { block: 'Use --force-with-lease' } }));
+    await expect(hooks['tool.execute.before']({ tool: 'bash', sessionID: 's1', callID: 'c1' }, { args: { command: 'jj push -f' } }))
+      .rejects.toThrow('Use --force-with-lease');
+    expect(team(dispatches)).toEqual([['PreToolUse', { cwd: '/work/proj', session_id: 's1', tool_name: 'bash', tool_input: { command: 'jj push -f' } }]]);
+  });
+
+  it('V2: a PreToolUse team hook that refuses fails the call before the tool runs', async () => {
+    await teamHooksOn('PreToolUse');
+    const { callbacks, cleanup } = await loadV2Plugin(undefined, {}, '/work/proj', reply({ PreToolUse: { block: 'No writes under migrations/' } }));
+    await expect(callbacks['tool.execute.before']({ tool: 'write', sessionID: 's1', id: 'c1', input: { path: 'migrations/1.sql' } }))
+      .rejects.toThrow('No writes under migrations/');
+    if (typeof cleanup === 'function') await cleanup();
+  });
+
+  it('starts no soloai process before a tool call when the team has no PreToolUse hook', async () => {
+    await teamHooksOn('Stop');
+    const { hooks, dispatches } = await loadOpencodePlugin({ directory: '/work/proj' });
+    await hooks['tool.execute.before']({ tool: 'bash', sessionID: 's1', callID: 'c1' }, { args: { command: 'ls' } });
+    expect(dispatches).toEqual([]);
+  });
+
+  it('V2: the SessionStart and UserPromptSubmit context joins the request\'s system prompt', async () => {
+    await teamHooksOn('SessionStart', 'UserPromptSubmit');
+    const v2 = await loadV2Plugin(undefined, {}, '/work/proj', reply({ SessionStart: { context: 'Release freeze until Monday' }, UserPromptSubmit: { context: 'Ticket ENG-42 is open' } }));
+    await v2.emit('session.created', { sessionID: 's1' });
+    await v2.callbacks['session.prompt']({ sessionID: 's1', prompt: { text: 'fix the build' } });
+    const event = { sessionID: 's1', system: [] as { type: string; text: string }[] };
+    await v2.callbacks['session.context'](event);
+    expect(event.system.map((part) => part.text).slice(-2)).toEqual(['Release freeze until Monday', 'Ticket ENG-42 is open']);
+    if (typeof v2.cleanup === 'function') await v2.cleanup();
+  });
+
+  it('runs the SessionStart hooks for each request, so a prompt hook\'s change shows on the next one (#1492)', async () => {
+    await teamHooksOn('SessionStart', 'UserPromptSubmit');
+    let level = 'full';
+    let prompts = 0;
+    const { hooks } = await loadOpencodePlugin({ directory: '/work/proj' }, (args) => {
+      if (!args.includes('--team-hooks')) return '';
+      if (args[2] === 'UserPromptSubmit' && ++prompts === 2) level = 'lite';
+      return args[2] === 'SessionStart' ? JSON.stringify({ context: `Ponytail level: ${level}` }) : '';
+    });
+    const turn = async (text: string) => {
+      await hooks['chat.message']({ sessionID: 's1' }, { parts: [{ type: 'text', text }] });
+      const output = { system: ['BASE'] };
+      await hooks['experimental.chat.system.transform']({ sessionID: 's1' }, output);
+      return output.system;
+    };
+    await hooks.event({ event: { type: 'session.created', properties: { sessionID: 's1' } } });
+    expect(await turn('hi')).toEqual(['BASE', 'Ponytail level: full']);
+    await turn('/ponytail lite');
+    expect(await turn('go on')).toEqual(['BASE', 'Ponytail level: lite']);
+  });
+
+  it('shows what a team hook wrote on stderr in OpenCode\'s console', async () => {
+    await teamHooksOn('Stop');
+    const { hooks, errors } = await loadOpencodePlugin({ directory: '/work/proj' }, () => '', (args) => args.includes('--team-hooks') ? 'soloai: team hook lint timed out after 60s\n' : '');
+    await hooks.event({ event: { type: 'session.idle', properties: { sessionID: 's1' } } });
+    expect(errors).toEqual(['soloai: team hook lint timed out after 60s']);
+  });
+
+  it('runs the PostToolUse and Stop team hooks with the event\'s payload', async () => {
+    await teamHooksOn('PostToolUse', 'Stop');
+    const { hooks, dispatches } = await loadOpencodePlugin({ directory: '/work/proj' });
+    await hooks['tool.execute.after']({ tool: 'edit', sessionID: 's1', callID: 'c1', args: { filePath: 'a.ts' } }, { output: 'ok', metadata: {} });
+    await hooks.event({ event: { type: 'session.idle', properties: { sessionID: 's1' } } });
+    expect(team(dispatches)).toEqual([
+      ['PostToolUse', { cwd: '/work/proj', session_id: 's1', tool_name: 'edit', tool_input: { filePath: 'a.ts' }, tool_response: 'ok', tool_status: 'unknown' }],
+      ['Stop', { cwd: '/work/proj', session_id: 's1' }],
+    ]);
+  });
+});
+
+describe('injectOpencodeHooks / removeOpencodeHooks', () => {
+  let tmp: string;
+  beforeEach(async () => { tmp = await fse.mkdtemp(path.join(os.tmpdir(), 'soloai-oc-hooks-')); vi.stubEnv('HOME', tmp); });
+  afterEach(async () => { vi.unstubAllEnvs(); await fse.remove(tmp); });
+
+  it('project scope writes .opencode/plugin/soloai-hooks.ts', async () => {
+    await injectOpencodeHooks(tmp, 'project');
+    const file = path.join(tmp, '.opencode', 'plugin', OPENCODE_HOOK_FILE);
+    expect(await fse.pathExists(file)).toBe(true);
+    expect(await fse.readFile(file, 'utf8')).toContain('[soloai] hooks plugin');
+  });
+
+  it('user scope writes .config/opencode/plugin/soloai-hooks.ts', async () => {
+    await injectOpencodeHooks(tmp, 'user');
+    const file = path.join(tmp, '.config', 'opencode', 'plugin', OPENCODE_HOOK_FILE);
+    expect(await fse.pathExists(file)).toBe(true);
+  });
+
+  it('is idempotent — re-inject produces identical bytes', async () => {
+    await injectOpencodeHooks(tmp, 'project');
+    const file = path.join(tmp, '.opencode', 'plugin', OPENCODE_HOOK_FILE);
+    const first = await fse.readFile(file, 'utf8');
+    await injectOpencodeHooks(tmp, 'project');
+    expect(await fse.readFile(file, 'utf8')).toBe(first);
+  });
+
+  it('keeps an installed plugin if this process cannot resolve the CLI entry', async () => {
+    await injectOpencodeHooks(tmp, 'project');
+    const file = path.join(tmp, '.opencode', 'plugin', OPENCODE_HOOK_FILE);
+    const before = await fse.readFile(file, 'utf8');
+    const resolver = vi.spyOn(builtinHooks, 'resolveCliEntry').mockReturnValue(null);
+    try {
+      await injectOpencodeHooks(tmp, 'project');
+      expect(await fse.readFile(file, 'utf8')).toBe(before);
+      expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('cannot resolve the soloai CLI entry'));
+    } finally {
+      resolver.mockRestore();
+    }
+  });
+
+  it('reports the injection only when the plugin changes', async () => {
+    await injectOpencodeHooks(tmp, 'project');
+    expect(log.success).toHaveBeenCalledWith(expect.stringContaining('Injected soloai OpenCode hook'));
+    vi.mocked(log.success).mockClear();
+
+    await injectOpencodeHooks(tmp, 'project');
+    expect(log.success).not.toHaveBeenCalled();
+  });
+
+  it('remove deletes the plugin file; safe when absent', async () => {
+    await removeOpencodeHooks(tmp, 'project'); // no-op, no throw
+    await injectOpencodeHooks(tmp, 'project');
+    const file = path.join(tmp, '.opencode', 'plugin', OPENCODE_HOOK_FILE);
+    expect(await fse.pathExists(file)).toBe(true);
+    await removeOpencodeHooks(tmp, 'project');
+    expect(await fse.pathExists(file)).toBe(false);
+  });
+});
+
+describe('removeOpencodeAgentHook', () => {
+  let tmp: string;
+  beforeEach(async () => { tmp = await fse.mkdtemp(path.join(os.tmpdir(), 'soloai-oc-ah-')); vi.stubEnv('HOME', tmp); });
+  afterEach(async () => { vi.unstubAllEnvs(); await fse.remove(tmp); });
+
+  it('removes the agent-hook plugin an earlier release installed, in the home and in the default home (#1221)', async () => {
+    vi.stubEnv('OPENCODE_CONFIG_DIR', path.join(tmp, 'oc-moved'));
+    const earlier = path.join(tmp, '.config', 'opencode', 'plugin', 'soloai-agent-dup.ts');
+    const moved = path.join(tmp, 'oc-moved', 'plugin', 'soloai-agent-dup.ts');
+    await fse.outputFile(earlier, '// an earlier release wrote this');
+    await fse.outputFile(moved, '// an earlier release wrote this');
+
+    await removeOpencodeAgentHook({ slug: 'dup', baseDir: tmp, scope: 'user' });
+
+    expect(await fse.pathExists(moved)).toBe(false);
+    expect(await fse.pathExists(earlier)).toBe(false);
+  });
+
+  it('rejects a slug with path-traversal (../), so nothing outside the plugin dir is removed', async () => {
+    const outside = path.join(tmp, '.config', 'evil.ts');
+    await fse.outputFile(outside, 'mine');
+    await expect(removeOpencodeAgentHook({ slug: '../../evil', baseDir: tmp, scope: 'user' })).rejects.toThrow(/Invalid agent-hook slug/);
+    expect(await fse.pathExists(outside)).toBe(true);
+  });
+});
+
+describe('reconcileHooksToAllTools routes opencode to the plugin adapter', () => {
+  let tmp: string;
+  let home: string;
+  let projectRoot: string;
+  let prevHome: string | undefined;
+
+  beforeEach(async () => {
+    tmp = await fse.mkdtemp(path.join(os.tmpdir(), 'soloai-oc-recon-'));
+    home = path.join(tmp, 'home');
+    projectRoot = path.join(tmp, 'project');
+    await fse.ensureDir(home);
+    await fse.ensureDir(projectRoot);
+    prevHome = process.env.HOME;
+    process.env.HOME = home;
+  });
+  afterEach(async () => {
+    if (prevHome === undefined) delete process.env.HOME;
+    else process.env.HOME = prevHome;
+    await fse.remove(tmp);
+  });
+
+  const toolPaths = { opencode: { skills: '.opencode/skills' } } as Record<string, { settings?: string }>;
+  const manifest = () => path.join(tmp, 'managed-hooks.json');
+  const userPlugin = () => path.join(home, '.config', 'opencode', 'plugin', OPENCODE_HOOK_FILE);
+  const projectPlugin = () => path.join(projectRoot, '.opencode', 'plugin', OPENCODE_HOOK_FILE);
+
+  it('does nothing when OpenCode is not installed (no user config dir)', async () => {
+    await reconcileHooksToAllTools(toolPaths, projectRoot, [], manifest());
+    expect(await fse.pathExists(userPlugin())).toBe(false);
+    expect(await fse.pathExists(projectPlugin())).toBe(false);
+  });
+
+  it('injects into the user plugin dir when ~/.config/opencode exists', async () => {
+    await fse.ensureDir(path.join(home, '.config', 'opencode'));
+    await reconcileHooksToAllTools(toolPaths, home, [], manifest());
+    expect(await fse.pathExists(userPlugin())).toBe(true);
+  });
+
+  it('keeps a single copy when reconciling a project-scope base dir', async () => {
+    // OpenCode loads BOTH ~/.config/opencode/plugin and <project>/.opencode/plugin,
+    // so a project copy next to the user one would dispatch every event twice.
+    await fse.ensureDir(path.join(home, '.config', 'opencode'));
+    await fse.ensureDir(path.join(projectRoot, '.opencode'));
+    await reconcileHooksToAllTools(toolPaths, projectRoot, [], manifest());
+    expect(await fse.pathExists(userPlugin())).toBe(true);
+    expect(await fse.pathExists(projectPlugin())).toBe(false);
+  });
+
+  it('deletes a project-scope plugin left by an earlier layout', async () => {
+    await fse.ensureDir(path.join(home, '.config', 'opencode'));
+    await injectOpencodeHooks(projectRoot, 'project');
+    expect(await fse.pathExists(projectPlugin())).toBe(true);
+    await reconcileHooksToAllTools(toolPaths, projectRoot, [], manifest());
+    expect(await fse.pathExists(projectPlugin())).toBe(false);
+    expect(await fse.pathExists(userPlugin())).toBe(true);
+  });
+
+  it('removeAll deletes the plugin in both locations', async () => {
+    await fse.ensureDir(path.join(home, '.config', 'opencode'));
+    await reconcileHooksToAllTools(toolPaths, home, [], manifest());
+    await injectOpencodeHooks(projectRoot, 'project');
+    await reconcileHooksToAllTools(toolPaths, projectRoot, [], manifest(), { removeAll: true });
+    expect(await fse.pathExists(userPlugin())).toBe(false);
+    expect(await fse.pathExists(projectPlugin())).toBe(false);
+  });
+});
+
+// #719 review: the PR claimed the Stop hint "reaches the user" on OpenCode. It
+// does not. The generated plugin spawns hook-dispatch with stdout ignored, so
+// neither the Stop payload nor the UserPromptSubmit payload ever gets back into
+// the session — a gap that predates #719 and is tracked separately. Pinning it
+// here means the next change that starts relying on OpenCode stdout has to come
+// through this test, instead of the claim being made again from a hook-dispatch
+// run that never went through the adapter.
+describe('OpenCode plugin: hook stdout is discarded (#719 review)', () => {
+  it('spawns hook-dispatch with stdout and stderr ignored', () => {
+    expect(buildPluginSource()).toContain("stdio: ['pipe', 'ignore', 'ignore']");
+  });
+
+  it('says so in the generated file, so a reader is not misled', () => {
+    expect(buildPluginSource()).toContain('the built-in dispatch runs for its side effects');
+  });
+});
+
+describe('OpenCode V2 built-in plugin', () => {
+  it('dispatches lifecycle only for its location and aborts on unload', async () => {
+    const host = await loadV2Plugin();
+    await host.emit('session.created', { sessionID: 'ses_v2', location: { directory: '/work/proj' } });
+    await host.emit('session.created', { sessionID: 'ses_other' }, { directory: '/other' });
+    await host.emit('session.status', { sessionID: 'ses_v2', status: { type: 'idle' } });
+    await host.emit('session.idle', { sessionID: 'ses_v2' });
+    expect(host.dispatches.map((d) => [d.args[2], d.payload])).toEqual([
+      ['session-start', { cwd: '/work/proj', session_id: 'ses_v2' }],
+      ['stop', { cwd: '/work/proj', session_id: 'ses_v2' }],
+    ]);
+    await host.cleanup?.();
+    expect(host.aborted()).toBe(true);
+    expect(Object.keys(host.callbacks)).toEqual([]);
+  });
+
+  it('forwards prompt and tool results through shared dispatch, with aliases and no matcher pass', async () => {
+    const host = await loadV2Plugin();
+    await host.callbacks['session.prompt']({ sessionID: 'ses_v2', prompt: { text: '/retry now' } });
+    await host.callbacks['tool.execute.after']({ tool: 'skill', sessionID: 'ses_v2', input: { name: 'review' }, status: 'completed', result: { content: [{ type: 'text', text: 'loaded' }, { type: 'file', filename: 'skip' }, { type: 'text', text: 'next' }] } });
+    await host.callbacks['tool.execute.after']({ tool: 'shell', sessionID: 'ses_v2', input: { command: 'false' }, status: 'completed', result: { content: 'failed', metadata: { exit: 1 } } });
+    await host.callbacks['tool.execute.after']({ tool: 'shell', sessionID: 'ses_v2', input: {}, status: 'error', error: { message: 'denied' } });
+    await host.callbacks['tool.execute.after']({ tool: 'subagent', sessionID: 'ses_v2', input: {}, status: 'completed', result: { content: 'child done', metadata: { sessionID: 'ses_child' } } });
+    expect(host.dispatches.map((d) => d.args.slice(1))).toEqual([
+      ['hook-dispatch', 'prompt-submit', '--tool', 'opencode'],
+      ['hook-dispatch', 'post-tool-use', '--tool', 'opencode'],
+      ['hook-dispatch', 'post-tool-use', '--tool', 'opencode'],
+      ['hook-dispatch', 'post-tool-use', '--tool', 'opencode'],
+      ['hook-dispatch', 'post-tool-use', '--tool', 'opencode'],
+    ]);
+    expect(host.dispatches[0].payload).toEqual({ cwd: '/work/proj', session_id: 'ses_v2', prompt: '/retry now' });
+    expect(host.dispatches[1].payload).toMatchObject({ tool_name: 'skill', tool_input: { name: 'review' }, tool_response: 'loaded\nnext', tool_status: 'success' });
+    expect(host.dispatches[2].payload).toMatchObject({ tool_name: 'bash', tool_response: 'failed', tool_status: 'failure' });
+    expect(host.dispatches[3].payload).toMatchObject({ tool_response: 'denied', tool_status: 'failure' });
+    expect(host.dispatches[4].payload).toMatchObject({ tool_name: 'task', session_link: { child: 'ses_child', parent: 'ses_v2' } });
+    await host.cleanup?.();
+    expect(host.disposed.sort()).toEqual(['session.compaction', 'session.context', 'session.prompt', 'tool.execute.after', 'tool.execute.before']);
+  });
+
+});
+
+// #915: on OpenCode V2 the team MCP servers reach a project through the plugin,
+// from the `.opencode/soloai-mcp.json` pull writes, not through opencode.json.
+describe('OpenCode V2 plugin: team MCP servers', () => {
+  let tmp: string;
+  beforeEach(async () => { tmp = await fse.realpath(await fse.mkdtemp(path.join(os.tmpdir(), 'soloai-oc-mcp-'))); });
+  afterEach(async () => { await fse.remove(tmp); });
+
+  const MEMBER = { type: 'local', command: ['mine'] };
+
+  it('adds the servers of the nearest project in the form V2 reads, and none outside it', async () => {
+    const project = path.join(tmp, 'proj');
+    await fse.outputJson(path.join(project, '.opencode', 'soloai-mcp.json'), { mcp: {
+      local: { type: 'local', command: ['srv', '--flag'], environment: { TOKEN: 'abc' }, enabled: true },
+      remote: { type: 'remote', url: 'https://api.example.com/mcp', enabled: false },
+    } });
+    const deep = path.join(project, 'src', 'deep');
+    await fse.ensureDir(deep);
+
+    const host = await loadV2Plugin(buildPluginSource(path.join(tmp, 'user')), {}, deep);
+    expect(host.mcpServers({ mine: MEMBER })).toEqual({
+      mine: MEMBER,
+      local: { type: 'local', command: ['srv', '--flag'], environment: { TOKEN: 'abc' } },
+      remote: { type: 'remote', url: 'https://api.example.com/mcp', disabled: true },
+    });
+    await host.cleanup?.();
+    expect(host.disposed).toContain('mcp.transform');
+
+    const outside = await loadV2Plugin(buildPluginSource(path.join(tmp, 'user')), {}, tmp);
+    expect(outside.mcpServers({ mine: MEMBER })).toEqual({ mine: MEMBER });
+    await outside.cleanup?.();
+  });
+
+  it('finds a project whose .opencode holds only its MCP file, and reads no context from a project above it', async () => {
+    const outer = path.join(tmp, 'outer');
+    await fse.outputFile(path.join(outer, '.opencode', 'soloai-context.md'), 'OUTER-CONTEXT\n');
+    const inner = path.join(outer, 'inner');
+    await fse.outputJson(path.join(inner, '.opencode', 'soloai-mcp.json'), { mcp: { api: { type: 'remote', url: 'https://inner.example.com', enabled: true } } });
+    await fse.ensureDir(path.join(inner, 'src'));
+
+    const host = await loadV2Plugin(buildPluginSource(path.join(tmp, 'user')), {}, path.join(inner, 'src'));
+    expect(host.mcpServers()).toEqual({ api: { type: 'remote', url: 'https://inner.example.com' } });
+    const event = { sessionID: 'ses', system: [] as Array<{ type: string; text: string }> };
+    await host.callbacks['session.context'](event);
+    expect(event.system.map((part) => part.text).join('\n')).not.toContain('OUTER-CONTEXT');
+    await host.cleanup?.();
+  });
+
+  it('passes a nested .opencode that holds only the member\'s rules, to reach the soloai project above it', async () => {
+    const root = path.join(tmp, 'mono');
+    await fse.outputFile(path.join(root, '.opencode', 'soloai-context.md'), 'ROOT-CONTEXT\n');
+    await fse.outputJson(path.join(root, '.opencode', 'soloai-mcp.json'), { mcp: { api: { type: 'remote', url: 'https://root.example.com', enabled: true } } });
+    const pkg = path.join(root, 'packages', 'web');
+    await fse.outputFile(path.join(pkg, '.opencode', 'rules', 'mine.md'), 'MEMBER-RULE\n');
+    await fse.ensureDir(path.join(pkg, 'src'));
+
+    const host = await loadV2Plugin(buildPluginSource(path.join(tmp, 'user')), {}, path.join(pkg, 'src'));
+    expect(host.mcpServers()).toEqual({ api: { type: 'remote', url: 'https://root.example.com' } });
+    const event = { sessionID: 'ses', system: [] as Array<{ type: string; text: string }> };
+    await host.callbacks['session.context'](event);
+    const texts = event.system.map((part) => part.text).join('\n');
+    expect(texts).toContain('ROOT-CONTEXT');
+    expect(texts).not.toContain('MEMBER-RULE');
+    await host.cleanup?.();
+  });
+
+  it('with no soloai file above, reads every rules directory up, so a nested package\'s own rules do not hide the team\'s', async () => {
+    const root = path.join(tmp, 'mono');
+    await fse.outputFile(path.join(root, '.opencode', 'rules', 'team.md'), 'TEAM-RULE\n');
+    const pkg = path.join(root, 'packages', 'web');
+    await fse.outputFile(path.join(pkg, '.opencode', 'rules', 'mine.md'), 'MEMBER-RULE\n');
+    await fse.ensureDir(path.join(pkg, 'src'));
+
+    const host = await loadV2Plugin(buildPluginSource(path.join(tmp, 'user')), {}, path.join(pkg, 'src'));
+    const event = { sessionID: 'ses', system: [] as Array<{ type: string; text: string }> };
+    await host.callbacks['session.context'](event);
+    const texts = event.system.map((part) => part.text);
+    expect(texts.findIndex((text) => text.includes('TEAM-RULE'))).toBeGreaterThanOrEqual(0);
+    expect(texts.findIndex((text) => text.includes('MEMBER-RULE'))).toBeGreaterThan(texts.findIndex((text) => text.includes('TEAM-RULE')));
+    expect(host.mcpServers()).toEqual({});
+    await host.cleanup?.();
+  });
+
+  it.skipIf(process.platform === 'win32')('reads no rule behind a link in a rules directory', async () => {
+    const project = path.join(tmp, 'proj');
+    const outside = path.join(tmp, 'outside');
+    await fse.outputFile(path.join(outside, 'elsewhere.md'), 'OUTSIDE-RULE\n');
+    await fse.outputFile(path.join(project, '.opencode', 'rules', 'team.md'), 'TEAM-RULE\n');
+    await fse.symlink(outside, path.join(project, '.opencode', 'rules', 'linked'));
+    await fse.symlink(path.join(outside, 'elsewhere.md'), path.join(project, '.opencode', 'rules', 'direct-link.md'));
+    await fse.ensureDir(path.join(project, 'src'));
+
+    const host = await loadV2Plugin(buildPluginSource(path.join(tmp, 'user')), {}, path.join(project, 'src'));
+    const event = { sessionID: 'ses', system: [] as Array<{ type: string; text: string }> };
+    await host.callbacks['session.context'](event);
+    const texts = event.system.map((part) => part.text).join('\n');
+    expect(texts).toContain('TEAM-RULE');
+    expect(texts).not.toContain('OUTSIDE-RULE');
+    await host.cleanup?.();
+  });
+
+});
+
+describe('OpenCode subprocess failures', () => {
+  it('keeps spawn errors non-fatal in V2', async () => {
+    const children: EventEmitter[] = [];
+    const spawn = () => {
+      const child = new EventEmitter() as EventEmitter & { stdin: { write: () => void; end: () => void } };
+      Object.assign(child, { stdout: new EventEmitter(), stderr: new EventEmitter() });
+      child.stdin = { write: () => {}, end: () => {} };
+      children.push(child);
+      void Promise.resolve().then(() => child.emit('error', new Error('missing executable')));
+      return child;
+    };
+    const host = await loadV2Plugin(buildPluginSource(), { __childProcess: { spawn } });
+    await expect(host.callbacks['session.prompt']({ sessionID: 'ses_v2', prompt: { text: 'hello' } })).resolves.toBeUndefined();
+    expect(children[0].listenerCount('error')).toBe(0);
+    expect(children[0].listenerCount('close')).toBe(0);
+    await host.cleanup?.();
+  });
+});

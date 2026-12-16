@@ -1,0 +1,7 @@
+schemaVersion: v1alpha1
+name: soloai-sandbox
+description: Run each step in a sandbox of its own, as the sandbox profile default sets it (soloai's is a Docker Sandboxes microVM per attempt, from the template of the step's tool); this machine takes the judge and interactive steps.
+runtimes:
+  - use: sandbox                                   # profile default: yours, the team's, else soloai's soloai-default
+    options: { max_parallel: 4 }
+  - use: tools                                     # takes the judge, which sbx does not offer

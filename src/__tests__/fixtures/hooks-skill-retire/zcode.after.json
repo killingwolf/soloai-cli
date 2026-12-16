@@ -1,0 +1,67 @@
+{
+  "hooks": {
+    "enabled": true,
+    "events": {
+      "SessionStart": [
+        {
+          "hooks": [
+            {
+              "type": "process",
+              "command": "bash",
+              "args": [
+                "-c",
+                "PATH=\"$HOME/.soloai/bin:$PATH\" soloai hook-dispatch session-start --tool zcode"
+              ],
+              "timeoutMs": 180000
+            }
+          ]
+        }
+      ],
+      "Stop": [
+        {
+          "hooks": [
+            {
+              "type": "process",
+              "command": "bash",
+              "args": [
+                "-c",
+                "PATH=\"$HOME/.soloai/bin:$PATH\" soloai hook-dispatch stop --tool zcode"
+              ],
+              "timeoutMs": 60000
+            }
+          ]
+        }
+      ],
+      "PostToolUse": [
+        {
+          "hooks": [
+            {
+              "type": "process",
+              "command": "bash",
+              "args": [
+                "-c",
+                "PATH=\"$HOME/.soloai/bin:$PATH\" soloai hook-dispatch post-tool-use --tool zcode"
+              ],
+              "timeoutMs": 30000
+            }
+          ]
+        }
+      ],
+      "UserPromptSubmit": [
+        {
+          "hooks": [
+            {
+              "type": "process",
+              "command": "bash",
+              "args": [
+                "-c",
+                "PATH=\"$HOME/.soloai/bin:$PATH\" soloai hook-dispatch prompt-submit --tool zcode"
+              ],
+              "timeoutMs": 60000
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

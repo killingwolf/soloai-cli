@@ -1,0 +1,10 @@
+{
+  "name": "@soloai/tool-definitions",
+  "private": true,
+  "type": "module",
+  "description": "Every built-in tool family, the one place the app reads them from; bundled into soloai-cli.",
+  "exports": {
+    ".": "./src/registry.ts",
+    "./facts": "./src/facts.ts"
+  }
+}

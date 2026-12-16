@@ -1,0 +1,9 @@
+{
+  "name": "@soloai/runtime-sandbox",
+  "private": true,
+  "type": "module",
+  "description": "soloai-runtime-sandbox: the step runtime that runs each workflow attempt in a sandbox (docker or podman), over runtime protocol 1 on stdio; bundled as its own executable in soloai-cli, never imported by it.",
+  "exports": {
+    "./host-commands": "./src/host-commands.ts"
+  }
+}

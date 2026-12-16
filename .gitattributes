@@ -1,0 +1,37 @@
+# Keep this file itself LF so the rules below stay stable on Windows too.
+/.gitattributes text eol=lf
+
+# Hook output fixtures are compared byte-for-byte by
+# src/__tests__/hooks-golden.test.ts ("兼容锚点", issue #19 §8): the injected
+# settings must stay identical to the captured baseline so that an existing
+# installation sees a zero-diff reconcile after a CLI upgrade.
+#
+# Git for Windows defaults to core.autocrlf=true, which rewrites these files to
+# CRLF on checkout, so on Windows the comparison failed for every tool while CI
+# (ubuntu/macos) stayed green. Pin them to LF so the anchor holds everywhere.
+src/__tests__/fixtures/hooks/*.json text eol=lf
+src/__tests__/fixtures/hooks-skill-retire/*.json text eol=lf
+
+# soloai's own default files are read as text with LF line endings (#1787):
+# a workflow folder's sourceHash covers its content, so a Windows checkout must
+# hold the same bytes as the package.
+hooks/** text eol=lf
+rules/** text eol=lf
+workflows/** text eol=lf
+
+# A guide page quotes each shipped driver definition word for word, and
+# scripts/doc-checks/workflow-docs-examples.ts compares the two after
+# normalising the page to LF. Git for Windows defaults to core.autocrlf=true,
+# which rewrites these to CRLF on checkout, so `npm run lint` failed on every
+# Windows checkout while CI (ubuntu) stayed green. Pin them to LF as above.
+drivers/** text eol=lf
+
+# The recall rule and blocks as soloai delivered them before rules/soloai-recall/
+# (#1787); src/__tests__/recall-golden.test.ts compares them byte for byte.
+src/__tests__/fixtures/recall-golden/* text eol=lf
+
+# The discovery stub is recognized on upgrade by the sha256 of its bytes
+# (src/packaged-skill-digests.ts, #2355); keep it and the earlier stubs the
+# tests compare against LF on every checkout.
+skills/** text eol=lf
+src/__tests__/fixtures/packaged-skills/** text eol=lf

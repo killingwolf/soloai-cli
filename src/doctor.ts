@@ -1,0 +1,1385 @@
+import { z } from 'zod';
+import { hookToolPathsForConfig } from './types.js';
+import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import { detectProjectConfig, loadLocalConfig, loadTeamConfig, ownMemberSettings } from './config.js';
+import { SessionPolicy, type SessionPolicy as Policy } from './session-flow/session-policy.js';
+import { explainRunMode, RUN_MODES, type ExplainedRunMode } from './launch-context.js';
+import { scoringUnavailable } from './scorers/home.js';
+import { scopeScoring } from './scorers/settings.js';
+import { readWorkspaceChildren } from './workspace-children.js';
+import { machineUnreadKeys, memberSettingLines, memberSettingsReport, type MemberSettingsReport } from './member-settings-report.js';
+import { pathExists, readFileSafe } from './utils/fs.js';
+import { installationNotes } from './installations.js';
+import { hookSourceMatches } from './utils/hook-source.js';
+import { resolveCliEntry, soloaiWrapperPath, soloaiWrapperSource } from './builtin-hooks.js';
+import { LOGIN_DEFERRED_ENV } from './hook-fast-path.js';
+import { getUserHome } from '@soloai/shared/home';
+import { log } from '@soloai/shared/log';
+import type { GlobalOptions } from './types.js';
+import {
+  COPILOT_TOOL_ID,
+  RELOCATABLE_TOOLS,
+  applyToolRoots,
+  detectToolRoot,
+  recordedToolRootDir,
+  resolveToolRootDir,
+  toolRootRejection,
+  toolRootRejectionText,
+  resolveHookScope,
+  legacyManagedHooksPath,
+  resolveBaseDir,
+  isAgentExcluded,
+  scopedToolPaths,
+  toolGateRoot,
+  getDataHome,
+  getSoloaiHomeDir,
+  isUsageReportEnabled,
+  type LocalConfig,
+  type SoloaiConfig,
+  installScopeName,
+} from './types.js';
+import { hookSettingsFile, installOf, isInstalledFor, locate, ownOf, writable, type Gate, type Install } from './locate.js';
+import { samePlace } from './resources/places.js';
+import { describeInvalidToolHomes, envInstanceHome, envToolHome, ompProfile, realHost, reloadToolHomes, toolHomesPath } from './tool-home.js';
+import { hookFormatOf, hookSyntaxOf, toolOf, toolsWithoutSessions } from './tool-registry.js';
+import { isCodexTool } from './utils/tool-names.js';
+import { SOLOAI_HOOK_SUBCOMMANDS, isCodexTrustGatedTool, codexTrustReminder, keptTeamHookEntries, readCodexHookTrustForScope, readHookFile, releaseRemovedCheckoutHooks } from './hooks.js';
+import { codexBuildSkewMessage } from './codex-trust.js';
+import {
+  buildDeliveryChecks,
+  nameList,
+  toolPathsDroppedKeyNotes,
+  buildSkillDirChecks,
+  skillReadNotes,
+  buildRecordedPlaceChecks,
+  recordedPlaceNotes,
+  buildRulesDeliveryChecks,
+  buildAgentsDeliveryChecks,
+  buildAgentPlaceChecks,
+  buildInstructionDeliveryChecks,
+  buildNamespaceNotes,
+  buildMcpDeliveryChecks,
+  mcpTransportNotes,
+  buildMcpReadFileChecks,
+  buildLocalAgentMcpLocationChecks,
+  buildMcpReadGateChecks,
+  buildHookReadGateChecks,
+  buildMcpGitExcludeCheck,
+  buildEnvDeliveryCheck,
+  envLoaderNotes,
+  buildEntryResolutionChecks,
+  buildSecretValuesCheck,
+  buildEntryScopeKeyCheck,
+  retiredBuiltinOverrideNotes,
+  entryNamespaceNotes,
+  buildDocsCheck,
+  keptDocNotes,
+} from './doctor-delivery.js';
+import { agentModelNotes, aliasNamespaceNotes, buildAgentModelChecks } from './doctor-agent-models.js';
+import {
+  buildDeliveredGitExcludeChecks, buildLocalAgentGitExcludeChecks, deliveredGitExcludeNotes, localAgentGitExcludeNotes,
+} from './doctor-git-exclude.js';
+
+/**
+ * Where a check gets its answer. `provider` checks shell out to a provider CLI
+ * or the network; `local` checks only read this machine. Callers that run the
+ * registry outside `soloai doctor` filter on it — see the post-pull pass in
+ * `pull()`, which has just used the provider successfully and must not pay for
+ * an auth probe on every sync.
+ */
+export type CheckSource = 'local' | 'provider';
+
+import { hasPiHooks } from './pi-hooks.js';
+import { describeEnvAdvisory, envAdvisories } from './env-advisories.js';
+import { resolvesTeamEnv, resolveTeamEnv, type TeamEnv } from './env-resolution.js';
+import type { GitContext } from './git-exclude.js';
+
+export interface Check {
+  name: string;
+  source: CheckSource;
+  /**
+   * Names something `soloai pull` says in its own words, better than a static
+   * `fix` can: the queue warning carries the push error, which `doctor` cannot
+   * learn without attempting a push of its own, and a read-only diagnostic must
+   * not. The post-pull pass drops a check whose topic that run actually
+   * reported. Not every run does: a scope whose team repo fails to refresh
+   * returns before the publish step, and a publish that throws is swallowed
+   * into a debug line. On those paths nobody has spoken, so the check is the
+   * only voice left and must be heard.
+   */
+  reportedByPull?: string;
+  /**
+   * True for a check whose failure is a cleanup opportunity, not a sign that
+   * anything a user asked for is actually broken. `doctor` still reports it
+   * like any other check; `pull`'s post-pull summary excludes it from the
+   * "N check(s) failed" count so a healthy delivery is not announced as
+   * broken because of unrelated leftover state (#693 review round 6).
+   */
+  informational?: boolean;
+  check: () => Promise<CheckOutcome>;
+  fix?: string;
+}
+
+/**
+ * Everything the check registry needs to describe this machine. Resolved once
+ * by `resolveDoctorContext`, then passed to `buildChecks` — so any caller
+ * (doctor, and later a post-pull run) builds the same checks the same way.
+ */
+export interface DoctorContext {
+  localConfig: LocalConfig;
+  teamConfig: SoloaiConfig | null;
+  /** Tool paths already narrowed to the enabled, non-excluded agents. */
+  toolPaths: SoloaiConfig['toolPaths'];
+  /**
+   * The same tool paths resolved at the scope hooks are injected into, which is
+   * not the config's scope: a non-self project scope injects into HOME (#264).
+   * Hook checks must use these, or a tool whose user-scope prefix differs from
+   * its project-scope one is looked for under the wrong prefix and always
+   * reported missing.
+   */
+  hookToolPaths: SoloaiConfig['toolPaths'];
+  /** Where hooks are actually injected — see `resolveHookScope` (#264). */
+  baseDir: string;
+  /** This scope's env, resolved once for every check that reads it (env-resolution.ts); none in HTTP mode. */
+  teamEnv?: TeamEnv;
+  /** What git said of directories earlier in the same run (a pull's git exclude sync); the checks ask it first. */
+  gitContext?: GitContext;
+}
+
+export interface DoctorOptions extends GlobalOptions {
+  /** Emit the report as JSON on stdout instead of the human rendering. */
+  json?: boolean;
+  /** Remove the lock files left behind by dead processes (#1027), and what settled workflow runs left behind (#1689). */
+  fix?: boolean;
+}
+
+/** One check after it ran. */
+/**
+ * What a check finds: `true` passes, `false` fails, and `'warn'` passes with
+ * something left for the member to do, such as a prompt the tool shows the
+ * first time it opens in the project (`⚠` and the fix).
+ */
+export type CheckOutcome = boolean | 'warn';
+
+/** A check's result: `warning` marks a pass that still names something to do. */
+export type CheckResult =
+  | { name: string; ok: true; warning?: undefined; fix?: undefined }
+  | { name: string; ok: true; warning: true; fix?: string }
+  | { name: string; ok: false; warning?: undefined; fix?: string };
+
+/** What `doctor --json` prints. One object, one place that builds it. */
+export interface DoctorReport {
+  ok: boolean;
+  /** null before initialization, when there is no config to scope. */
+  scope: string | null;
+  /** The run mode this process resolves, and its source. */
+  runMode: ExplainedRunMode;
+  checks: CheckResult[];
+  /** Present only when the team repo declares packages. Human text, not checks. */
+  packages?: { ok: boolean; lines: string[] };
+  /**
+   * Advisories that are not checks: namespace overrides, a team secret with no
+   * value (#875), the Codex trust reminder when Codex cannot be asked.
+   */
+  notes?: string[];
+  /** The member setting provenance report, ordered by precedence. */
+  memberSettings?: MemberSettingsReport[];
+}
+
+/**
+ * Check that every tool the team declares and the user enabled is actually here.
+ * Scope note: the loop is over `ctx.toolPaths`, already narrowed to the enabled,
+ * non-excluded agents, so a name in `enabledAgents` that `soloai.yaml` declares
+ * no paths for is out of scope — nothing would be written to it either way.
+ *
+ * That list is the user's own claim that they use the tool, and every writer —
+ * skills, rules, agents, hooks — silently skips a tool whose root is missing.
+ * Answering the claim with silence reproduces inside `doctor` the skip #574
+ * reports in `pull`: "Synced N" while the tool receives nothing. Without
+ * `enabledAgents` the team's tool list is aspirational, so an absent tool stays
+ * silent, as it always has.
+ *
+ * The probe is the install gate `locate` gives the resource the tool takes
+ * first, the gate a pull checks before it writes there.
+ */
+async function buildEnabledToolChecks(ctx: DoctorContext): Promise<Check[]> {
+  const { localConfig, toolPaths } = ctx;
+
+  if (!localConfig.enabledAgents) return [];
+
+  const install = installOf(ctx.teamConfig ?? { toolPaths }, localConfig);
+  const checks: Check[] = [];
+
+  for (const [tool, paths] of Object.entries(toolPaths)) {
+    // Copilot counts itself installed as soon as enabledAgents names it
+    // (`locate`'s install gate), so this check could never fail for it. Its
+    // delivery check still reports what did not arrive.
+    if (tool === COPILOT_TOOL_ID) continue;
+
+    const probe = await installProbeOf(tool, paths, install);
+
+    if (probe === null) continue;
+    const unmet = probe.gates.find((gate) => gate.kind === 'installed' && !gate.met);
+
+    // Pushed whether or not it passes. Every other check in the registry
+    // reports both ways, and `doctor --json` is consumed by hooks and CI, where
+    // a missing entry cannot be told apart from one that passed.
+    checks.push({
+      name: `${tool} is installed`,
+      source: 'local',
+      check: async () => probe.isInstalled,
+      fix: `enabledAgents lists ${tool}, but ${unmet?.kind === 'installed' ? `${unmet.probe} does not exist` : `it has no directory under ${resolveBaseDir(localConfig)}`}, `
+        + 'so a pull delivers nothing to it. '
+        + `Install ${tool} (in workspace scope, opening a session there creates its root), `
+        + `or run \`soloai uninstall --agent ${tool}\` to stop syncing to it.`,
+    });
+  }
+
+  return checks;
+}
+
+/**
+ * A tool that receives skills is asked the way the skills write path asks:
+ * OpenClaw lives at its workspace directory, not at the tool root, so the
+ * generic probe passes for a `~/.openclaw` with no workspace while delivery
+ * silently skips it — the same "reported success, received nothing" this
+ * check exists to catch.
+ */
+async function installProbeOf(
+  tool: string,
+  paths: SoloaiConfig['toolPaths'][string],
+  install: Install,
+): Promise<{ readonly isInstalled: boolean; readonly gates: readonly Gate[] } | null> {
+  if (paths.skills) {
+    const skills = await locate(tool, 'skills', install);
+
+    return { isInstalled: writable(skills) !== null, gates: skills.gates };
+  }
+
+  const resource = paths.rules ? 'rules' : paths.agents ? 'agents' : paths.settings ?? paths.hooks ? 'hooks' : null;
+
+  if (resource === null) return null;
+  const location = await locate(tool, resource, install);
+
+  return { isInstalled: isInstalledFor(location), gates: location.gates };
+}
+
+/** The surfaces `locate` gates per tool, as a fix names them. */
+const GATED_SURFACES = [['rules', 'rules'], ['blocks', 'team instructions'], ['agents', 'agents'], ['mcp', 'MCP servers']] as const;
+
+/**
+ * A tool can take its skills while another of its surfaces waits for a root
+ * that is not there. Skills, rules, agents and MCP all follow the live
+ * WorkBuddy root (#1273), but hooks still write the default one until their
+ * half lands, so a member on WorkBuddy AI gets skills delivered and hooks
+ * held. Pull writes none of the held ones, and the delivery checks skip a tool
+ * whose gate is unmet, so with `<tool> is installed` passing on the skills
+ * root doctor would otherwise stay green — the exact report #1273 opened with.
+ */
+async function buildHeldSurfaceChecks(ctx: DoctorContext): Promise<Check[]> {
+  const { localConfig, toolPaths, hookToolPaths, baseDir } = ctx;
+  const install = installOf(ctx.teamConfig ?? { toolPaths }, localConfig);
+  const checks: Check[] = [];
+
+  for (const tool of Object.keys(toolPaths)) {
+    const skills = writable(await locate(tool, 'skills', install));
+
+    if (skills === null) continue;
+    // Keyed by every missing root, whether or not the team maps a surface to it.
+    const held = new Map<string, string[]>();
+
+    for (const [resource, surface] of GATED_SURFACES) {
+      const location = await locate(tool, resource, install);
+      const unmet = location.gates.find((gate) => gate.kind === 'installed' && !gate.met);
+
+      if (unmet?.kind !== 'installed') continue;
+      const surfaces = held.get(unmet.probe) ?? [];
+
+      if (location.channel === 'files' && location.own !== null) surfaces.push(surface);
+      held.set(unmet.probe, surfaces);
+    }
+
+    const settings = hookToolPaths[tool]?.settings;
+
+    if (settings) {
+      // reconcileHooksToAllTools injects while either root exists.
+      const gateRoot = toolGateRoot(tool, settings, localConfig.toolRoots);
+      const hookRoots = [hookSettingsFile(tool, baseDir, gateRoot)];
+
+      if (localConfig.scope === 'project') hookRoots.push(path.join(localConfig.projectRoot ?? baseDir, gateRoot));
+
+      const present = (await Promise.all(hookRoots.map((dir) => pathExists(dir)))).includes(true);
+
+      if (!present) {
+        const root = hookRoots[0];
+        const surfaces = held.get(root) ?? [];
+
+        surfaces.push('hooks');
+        held.set(root, surfaces);
+      }
+    }
+
+    for (const [root, surfaces] of held) {
+      if (surfaces.length === 0) continue;
+      checks.push({
+        name: `${tool} receives ${nameList(surfaces)}`,
+        source: 'local',
+        check: async () => false,
+        fix: `soloai delivers ${tool}'s skills to ${skills.path}, but writes its ${nameList(surfaces)} only once `
+          + `${root} exists, and it does not, so a pull holds them back from ${tool}. soloai does not write them `
+          + 'where this install reads its skills yet, so there is nothing to fix on this machine.',
+      });
+    }
+  }
+
+  return checks;
+}
+
+/**
+ * Check that each relocated tool root is the one soloai writes to.
+ *
+ * `CLAUDE_CONFIG_DIR` and `CODEX_HOME` move everything their tool reads —
+ * settings, hooks, skills, rules, agents — and soloai learns about them only
+ * when `init` records them in `toolRoots`. Without the check, a member who sets
+ * the variable after initializing (or changes it) keeps getting a green report
+ * while every synced resource lands in a directory their tool never opens.
+ *
+ * Skipped when the variable is unset — then there is nothing to relocate and a
+ * member who never used it should not be told about a setting they do not have.
+ */
+function buildToolRootChecks(localConfig: LocalConfig, teamConfig: SoloaiConfig | null): Check[] {
+  const checks: Check[] = [];
+
+  for (const [tool, { label, envVar }] of Object.entries(RELOCATABLE_TOOLS)) {
+    // Nothing to compare for a config that never writes to this tool.
+    const declared = teamConfig?.toolPaths[tool];
+
+    if (!declared || isAgentExcluded(localConfig, tool)) continue;
+    const recordedRoot = recordedToolRootDir(tool, localConfig.toolRoots);
+
+    // Whether or not the shell sets the variable: the record wins, and delivery and launch skip the tool while it is gone.
+    if (recordedRoot !== null) {
+      checks.push({
+        name: `${label} root exists`,
+        source: 'local',
+        check: async () => pathExists(recordedRoot),
+        fix: `The ${label} root recorded on this machine, ${recordedRoot}, does not exist, so soloai skips ${label}. `
+          + `Point ${envVar} at the root ${label} uses and re-run \`soloai init\`, or clear the record with \`${envVar}= soloai init\`.`,
+      });
+    }
+
+    const detected = detectToolRoot(tool);
+
+    if (!detected) continue;
+    // The effective root, not the recorded string: `~/.claude-work` written by
+    // hand is the same directory as the expanded one, while a root the sync
+    // refuses (outside HOME, or nested too deep) resolves back to the default —
+    // so the check fails exactly when the sync would write somewhere else.
+    const recorded = localConfig.toolRoots?.[tool];
+    const effective = resolveToolRootDir(tool, RELOCATABLE_TOOLS[tool].defaultRoot, localConfig.toolRoots);
+    // A value init refuses cannot be fixed by re-running init: say why instead.
+    const rejection = toolRootRejection(detected);
+    checks.push({
+      name: `${label} root matches ${envVar}`,
+      source: 'local',
+      // Compared path by path, so a root equal to the default passes only when
+      // recording it would change nothing: an unrecorded CLAUDE_CONFIG_DIR=~/.claude
+      // leaves the MCP config at ~/.claude.json, while a Claude Code told to use
+      // that directory reads .claude.json from inside it.
+      check: async () => rejection === null && isDeepStrictEqual(
+        applyToolRoots({ [tool]: declared }, { [tool]: detected })[tool],
+        applyToolRoots({ [tool]: declared }, localConfig.toolRoots)[tool],
+      ),
+      fix: rejection
+        ? `${envVar} is ${detected}, which soloai cannot sync to (${toolRootRejectionText(rejection)}); `
+          + `this config syncs ${label} to ${effective}. Point ${envVar} at a directory `
+          + 'in your home, or anywhere under a `~/.config/<name>`, and re-run `soloai init`.'
+        : `${envVar} is ${detected}; this config syncs ${label} to ${effective}`
+          + `${recorded === undefined ? ' (no root recorded)' : ''}. `
+          + 'Re-run `soloai init` to record it.',
+    });
+  }
+
+  return checks;
+}
+
+function buildOhMyPiPiHomeCheck(localConfig: LocalConfig, teamConfig: SoloaiConfig | null): Check[] {
+  // This is only a gap when the member enabled OMP without Pi: with both
+  // selected, the Pi-owned directory is expected to receive Pi's own files.
+  if (!teamConfig?.toolPaths.omp || isAgentExcluded(localConfig, 'omp') || !isAgentExcluded(localConfig, 'pi')) return [];
+  const piHome = process.env.PI_CODING_AGENT_DIR?.trim();
+
+  if (!piHome) return [];
+  // Oh My Pi's own resolver gives a named OMP_PROFILE precedence over Pi's
+  // default-agent fallback. PI_CONFIG_DIR alone still selects the default
+  // profile, so it does not make this overlap safe.
+  const { variable: selector, name: profile } = ompProfile(process.env);
+
+  if (profile !== null && profile !== 'default') return [];
+
+  return [{
+    name: 'Oh My Pi shares Pi’s default agent home',
+    source: 'local',
+    check: async () => false,
+    fix: `PI_CODING_AGENT_DIR is ${piHome}; Oh My Pi also reads that directory for its default profile, but it belongs to Pi. `
+      + 'soloai keeps Oh My Pi files under its own OMP home to avoid overwriting Pi files. '
+      // oxlint-disable-next-line soloai/tool-home-env -- names the variable the member sets, in a fix message
+      + `Set ${selector ?? 'OMP_PROFILE'} to a named profile, or run \`soloai uninstall --agent omp\` to stop syncing Oh My Pi in this install.`,
+  }];
+}
+
+function buildToolHomeChecks(localConfig: LocalConfig): Check[] {
+  const file = toolHomesPath();
+  const read = reloadToolHomes();
+
+  switch (read.kind) {
+    case 'missing':
+      return [];
+    case 'invalid':
+      return [{
+        name: 'tool homes record is readable',
+        source: 'local',
+        check: async () => false,
+        fix: describeInvalidToolHomes(read.error),
+      }];
+    case 'ok':
+      break;
+    default: {
+      const unhandled: never = read;
+
+      return unhandled;
+    }
+  }
+
+  const host = realHost();
+  const checks: Check[] = [];
+
+  for (const [tool, recorded] of Object.entries(read.homes)) {
+    const resolved = toolOf(tool);
+    const own = resolved?.instance?.home;
+
+    // A shipped tool's variables, or an instance's own, which its record follows (`instanceHomeDir`).
+    const liveHome = resolved === undefined ? undefined
+      : resolved.instance?.kind !== 'instance' ? () => envToolHome(resolved.base, host)
+        : own?.env === undefined ? undefined : () => envInstanceHome(own, host);
+
+    if (liveHome === undefined || isAgentExcluded(localConfig, tool)) continue;
+    checks.push({
+      name: `${tool} home exists`,
+      source: 'local',
+      check: async () => pathExists(recorded),
+      fix: `The ${tool} home recorded on this machine, ${recorded}, does not exist, so soloai skips ${tool}. `
+        + `Re-run \`soloai init\` from a shell that sets the home ${tool} uses, or remove "${tool}" from ${file}.`,
+    });
+    const live = liveHome();
+
+    if (live === null) continue;
+    checks.push({
+      name: `${tool} home matches ${live.variable}`,
+      source: 'local',
+      check: async () => samePlace(live.dir, recorded),
+      fix: `${live.variable} puts the ${tool} home at ${live.dir}; this machine syncs ${tool} to ${recorded}. `
+        + 'Re-run `soloai init` to record it.',
+    });
+  }
+
+  return checks;
+}
+
+/**
+ * Build hook checks for tools whose settings parent directory already exists
+ * (i.e. the tool is installed). Tools that are not installed are skipped.
+ */
+async function buildHookChecks(
+  toolPaths: SoloaiConfig['toolPaths'],
+  hookToolPaths: SoloaiConfig['toolPaths'],
+  baseDir: string,
+  install: Install,
+): Promise<Check[]> {
+  const checks: Check[] = [];
+  const loginDeferredIn: string[] = [];
+
+  for (const tool of Object.keys(toolPaths)) {
+    if (tool === 'kiro') {
+      if (!await pathExists(path.join(getUserHome(), '.kiro'))) continue;
+      const { hasKiroHooks } = await import('./kiro-hooks.js');
+      checks.push({ name: 'soloai hooks in Kiro standalone hook file (requires Kiro CLI V3)', source: 'local', check: hasKiroHooks, fix: 'Run `soloai hooks inject`; standalone hooks require Kiro CLI V3.' });
+      continue;
+    }
+
+    if (tool === 'agy') {
+      if (!isInstalledFor(await locate(tool, 'hooks', install))) continue;
+      const { hasAgyHooks } = await import('./agy-hooks.js');
+      checks.push({ name: 'soloai hooks in Antigravity hooks.json', source: 'local', check: hasAgyHooks, fix: 'Run `soloai hooks inject` to inject/update hooks' });
+      continue;
+    }
+
+    if (tool === 'pi') {
+      if (!isInstalledFor(await locate(tool, 'hooks', install))) continue;
+      checks.push({
+        name: 'soloai hooks in pi extension',
+        source: 'local',
+        check: async () => hasPiHooks(),
+        fix: 'Run `soloai hooks inject` to inject/update hooks',
+      });
+      continue;
+    }
+
+    if (tool === 'openclaw') {
+      // OpenClaw has no settings file: its hook is a workspace hook directory, and the
+      // team's hooks a plugin. openclaw.json decides whether each loads (the gates `locate` declares).
+      const { OPENCLAW_HOOK_DIR } = await import('./openclaw-hooks.js');
+      const { readGateChecks } = await import('./doctor-delivery.js');
+      const where = await locate(tool, 'hooks', install);
+      const hooksDir = ownOf(where)?.path;
+
+      // Each gate counts once soloai wrote what it holds back.
+      for (const gate of where.channel === 'files' ? where.readGates : []) {
+        if (gate.kind === 'openclaw-hooks-enabled' && hooksDir !== undefined && await pathExists(path.join(hooksDir, OPENCLAW_HOOK_DIR))) {
+          checks.push(...await readGateChecks([gate], { summary: `${path.join(hooksDir, OPENCLAW_HOOK_DIR)} holds soloai's hook`, noun: 'hook', names: [] }));
+        } else if (gate.kind === 'openclaw-plugins-enabled' && await pathExists(gate.plugin)) {
+          checks.push(...await readGateChecks([gate], { summary: `${gate.plugin} holds the team's hooks`, noun: 'hooks', names: [] }));
+        }
+      }
+
+      continue;
+    }
+
+    const settings = hookToolPaths[tool]?.settings;
+
+    const hookPath = hookToolPaths[tool]?.hooks
+      ? ownOf(await locate(tool, 'hooks', install))?.path
+      : settings
+        ? hookSettingsFile(tool, baseDir, settings)
+        : undefined;
+
+    if (!hookPath) continue;
+    const settingsPath = hookPath;
+    const parentDir = path.dirname(settingsPath);
+
+    const installed = tool === COPILOT_TOOL_ID
+      ? isInstalledFor(await locate(tool, 'hooks', install))
+      : await pathExists(parentDir);
+
+    // An uninstalled tool has no hooks to check. Whether it should be installed
+    // at all is a different question — see buildEnabledToolChecks.
+    if (!installed) continue;
+
+    // `hooks inject` leaves a hook file soloai cannot read as it is, as pull does: the fix is the file.
+    const unreadable = await readHookFile(settingsPath, {}, hookFormatOf(tool), hookSyntaxOf(tool))
+      .then(() => undefined, (cause: unknown) => (cause instanceof Error ? cause.message : String(cause)));
+
+    checks.push({
+      name: `soloai hooks in ${tool} settings`,
+      source: 'local',
+      check: async () => {
+        if (!await pathExists(settingsPath)) return false;
+        const content = await readFileSafe(settingsPath);
+
+        if (!content) return false;
+
+        // Windows CodeBuddy's executable script is quoted in the JSON file.
+        const missing = SOLOAI_HOOK_SUBCOMMANDS.filter(
+          (sub) => !content.includes(`soloai ${sub}`)
+            && !(tool === 'codebuddy' && content.includes(`soloai-codebuddy-hook\\" ${sub}`)),
+        );
+
+        return missing.length === 0;
+      },
+      fix: unreadable ?? 'Run `soloai hooks inject` to inject/update hooks',
+    });
+
+    // ZCode and DeepSeek Harness get the rules from their session-start hook
+    // too, checked with the rules (`buildProjectRulesHookChecks`); only Codex
+    // has the SubagentStart entry and the context limit this check is about.
+    if (isCodexTool(tool)) {
+      checks.push(sessionHookRulesCheck(tool, settingsPath));
+      const limits = await codexContextLimitsCheck(tool, settingsPath);
+
+      if (limits) checks.push(limits);
+    }
+
+    if ((await readFileSafe(settingsPath))?.includes(`${LOGIN_DEFERRED_ENV}=deferred`)) loginDeferredIn.push(settingsPath);
+  }
+
+  if (loginDeferredIn.length > 0) checks.push(loginDeferredWrapperCheck(loginDeferredIn));
+
+  return checks;
+}
+
+/** A login-deferred hook starts soloai through the wrapper; with its paths gone, it waits for a login shell again. */
+function loginDeferredWrapperCheck(hookFiles: string[]): Check {
+  const wrapper = soloaiWrapperPath();
+
+  return {
+    name: 'The soloai wrapper that login-deferred hooks start is current',
+    source: 'local',
+    check: async () => hookSourceMatches(await readFileSafe(wrapper), soloaiWrapperSource({ node: process.execPath, entry: resolveCliEntry() ?? '' })),
+    fix: `${wrapper} is missing, out of date, or names a Node or a soloai that is gone, so each hook in ${hookFiles.join(', ')} `
+      + 'that starts soloai through it waits for a login shell first. Run `soloai pull` to rewrite it.',
+  };
+}
+
+/**
+ * In a project the Codex family gets the team rules and instruction blocks
+ * from its session hooks (#938, #945): SessionStart, and SubagentStart for a
+ * fresh subagent, which fires no SessionStart. Past 2,500 tokens Codex keeps
+ * only the start and end of a hook's context unless the entry sets
+ * `additionalContextLimit: 0`. Both start entries must be present: the generic
+ * hooks check only proves some hook-dispatch command is installed.
+ */
+function sessionHookRulesCheck(tool: string, settingsPath: string): Check {
+  return {
+    name: `Project rules and instructions reach ${tool} whole through its session hooks`,
+    source: 'local',
+    check: async () => {
+      const sessionStart = await soloaiHookEntries(settingsPath, 'SessionStart', 'session-start');
+      const subagentStart = await soloaiHookEntries(settingsPath, 'SubagentStart', 'subagent-start');
+
+      return [sessionStart, subagentStart].every((entries) => entries.some((entry) => entry.additionalContextLimit === 0));
+    },
+    fix: `The soloai SessionStart and SubagentStart entries in ${settingsPath} must both exist and set `
+      + `\`additionalContextLimit: 0\`. Without them ${tool} keeps only the start and end of a large set of `
+      + 'team rules and instructions, and a fresh subagent gets none. Run `soloai pull` to rewrite them'
+      + (isCodexTrustGatedTool(tool)
+        ? ' (soloai trusts them in Codex; with `codexTrustEnabled: false`, approve them in Codex /hooks).'
+        : '.'),
+  };
+}
+
+const CodexContextLimitsSchema = z.object({
+  hooks: z.record(z.string(), z.array(z.object({ hooks: z.array(z.object({
+    additionalContextLimit: z.unknown().optional(),
+  })) }))),
+});
+
+async function codexContextLimitsCheck(tool: string, settingsPath: string): Promise<Check | undefined> {
+  const content = await readFileSafe(settingsPath);
+
+  if (!content) return undefined;
+
+  try {
+    const file = CodexContextLimitsSchema.safeParse(JSON.parse(content));
+
+    if (!file.success) return undefined;
+    const values: string[] = [];
+    let valid = true;
+
+    for (const [event, groups] of Object.entries(file.data.hooks)) {
+      for (const [index, group] of groups.entries()) {
+        for (const [entry, hook] of group.hooks.entries()) {
+          const limit = hook.additionalContextLimit;
+
+          if (limit === undefined) continue;
+          const parsed = z.int().nonnegative().safeParse(limit);
+
+          if (!parsed.success) valid = false;
+          values.push(`${event}[${index}][${entry}]=${parsed.success ? parsed.data : 'invalid'}`);
+        }
+      }
+    }
+
+    return {
+      name: `${tool} additionalContextLimit: ${values.join(', ') || 'host defaults'}`,
+      source: 'local',
+      check: async () => valid,
+      fix: `Use a non-negative integer for additionalContextLimit in ${settingsPath}.`,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/** One start event's handler groups; anything but a list reads as none. */
+const CodexHookGroupsSchema = z.array(z.unknown()).optional().catch(undefined);
+
+const CodexHooksFileSchema = z.object({
+  hooks: z.looseObject({ SessionStart: CodexHookGroupsSchema, SubagentStart: CodexHookGroupsSchema }),
+});
+
+const CodexHookGroupSchema = z.object({ hooks: z.array(z.unknown()) });
+
+/** A Codex handler entry; only a numeric `additionalContextLimit` is kept. */
+const CodexHookEntrySchema = z.object({
+  command: z.string(),
+  additionalContextLimit: z.number().optional().catch(undefined),
+});
+
+type CodexHookEntry = z.infer<typeof CodexHookEntrySchema>;
+
+/** The soloai handlers for one event in a Codex hooks.json; none when it does not parse. */
+async function soloaiHookEntries(
+  settingsPath: string,
+  event: 'SessionStart' | 'SubagentStart',
+  subcommand: string,
+): Promise<CodexHookEntry[]> {
+  let parsed: unknown;
+
+  try {
+    parsed = JSON.parse(await readFileSafe(settingsPath) ?? '');
+  } catch {
+    return [];
+  }
+
+  const groups = CodexHooksFileSchema.safeParse(parsed).data?.hooks[event] ?? [];
+
+  return groups
+    .flatMap((group) => CodexHookGroupSchema.safeParse(group).data?.hooks ?? [])
+    .flatMap((entry) => {
+      const hook = CodexHookEntrySchema.safeParse(entry).data;
+
+      return hook?.command.includes(`soloai hook-dispatch ${subcommand}`) ? [hook] : [];
+    });
+}
+
+/**
+ * Whether `soloai pull` reports this scope's usage stats to the team repo, and
+ * what decides it: the member's `usageReportEnabled`, the team's `usageReport`,
+ * or the default. An HTTP team repo is never reported to.
+ */
+function usageReportNote({ localConfig, teamConfig }: DoctorContext): string {
+  if (localConfig.repo.kind === 'http') return 'Usage reporting: off, from HTTP mode (no team repo to report to).';
+  const member = localConfig.usageReportEnabled;
+  const team = teamConfig?.usageReport;
+
+  // A workspace or self config takes the machine's value when its own file sets none.
+  const level = ownMemberSettings(localConfig).usageReportEnabled === undefined ? `the machine config ${path.join(getSoloaiHomeDir(), 'config.yaml')}`
+    : `the ${installScopeName(localConfig.scope)} config ${path.join(getDataHome(localConfig), 'config.yaml')}`;
+
+  const source = member !== undefined ? `usageReportEnabled: ${member} in ${level}`
+    : team !== undefined ? `usageReport: ${team} in the team's soloai.yaml`
+    : 'the default';
+
+  return `Usage reporting: ${isUsageReportEnabled(localConfig, teamConfig ?? {}) ? 'on' : 'off'}, from ${source}.`;
+}
+
+async function machineUnreadKeyNotes(): Promise<string[]> {
+  const unread = await machineUnreadKeys();
+
+  return unread.length > 0
+    ? [`Not read from ${path.join(getSoloaiHomeDir(), 'config.yaml')}, which holds no user-scope install so only its member settings apply: ${unread.join(', ')}.`]
+    : [];
+}
+
+/**
+ * The enabled tools soloai reads no sessions from, in one note per run mode whose sessions it publishes or scores
+ * (#1385): such a tool's sessions are never captured, so they are neither published nor judged.
+ */
+async function unreadSessionToolNotes({ localConfig, teamConfig, toolPaths }: DoctorContext): Promise<string[]> {
+  const tools = toolsWithoutSessions(Object.keys(toolPaths));
+
+  if (tools.length === 0) return [];
+  const publish = SessionPolicy.publish(localConfig, teamConfig).policies;
+  const scoring = scoringUnavailable(localConfig) ? undefined : await scopeScoring(localConfig);
+  const scored = scoring?.ok ? scoring.sessions.policies : undefined;
+  // `ask` acts as `off` for now (#1388): nothing is offered.
+  const described = (policy: Policy | undefined, word: string) => (policy === 'auto' ? word : undefined);
+
+  return RUN_MODES.flatMap((mode) => {
+    const published = described(publish[mode].policy, 'published');
+    const judged = described(scored?.[mode].policy, 'scored');
+
+    if (published === undefined && judged === undefined) return [];
+    const lead = [published, judged].filter((part) => part !== undefined).join(' and ');
+    const outcome = published && judged ? 'neither published nor judged' : published ? 'not published' : 'not judged';
+
+    return [`Sessions are ${lead} in ${mode} mode, but soloai reads no sessions from ${tools.join(', ')}: they are ${outcome}.`];
+  });
+}
+
+/**
+ * Whether the public Codex will run the hooks soloai wrote in this scope (#955),
+ * asked read-only through `codex app-server` `hooks/list`. A check when Codex
+ * answers; the trust reminder as a note when it cannot (no `codex` on PATH, the
+ * app-server failed). Nothing when soloai wrote no Codex hook here. A failing
+ * build check when the Codex builds soloai found disagree on version (#1244).
+ */
+async function codexHookTrust(ctx: DoctorContext): Promise<{ checks: Check[]; notes: string[] }> {
+  const report = ctx.teamConfig ? await readCodexHookTrustForScope(ctx.teamConfig, ctx.localConfig) : null;
+
+  if (!report) return { checks: [], notes: [] };
+  const skew = report.skew;
+
+  const builds: Check[] = skew
+    ? [{ name: 'Codex builds agree', source: 'local', check: async () => false, fix: codexBuildSkewMessage(skew) }]
+    : [];
+
+  if (report.kind !== 'listed') {
+    const reason = report.kind === 'failed' ? ` (could not ask Codex: ${report.reason})` : ` (${report.reason})`;
+
+    return { checks: builds, notes: [`${codexTrustReminder()}${reason}`] };
+  }
+
+  const notLoaded = report.notTrusted.some((h) => h.status === 'not loaded');
+  const notTrusted = report.notTrusted.map((h) => `${h.command} in ${h.file} (${h.status})`);
+
+  return {
+    checks: [...builds, {
+      name: 'Codex trusts the soloai hooks',
+      source: 'local',
+      check: async () => notTrusted.length === 0,
+      fix: (notLoaded ? 'For hooks not loaded in a linked worktree, create `.codex/` or start Codex there, then open a new session. ' : '')
+        + `Codex will not run: ${notTrusted.join('; ')}. Run \`soloai pull\` to trust them, `
+        + 'or trust them in Codex /hooks. If `codexTrustEnabled: false` is set in config.yaml, '
+        + 'soloai leaves trusting them to you.',
+    }],
+    notes: [],
+  };
+}
+
+/**
+ * Resolve the local/team configuration the checks run against. Returns null
+ * when SoloAI is not initialized here — the caller decides how to report that.
+ */
+export async function resolveDoctorContext(options: { gitContext?: GitContext } = {}): Promise<DoctorContext | null> {
+  // Read-only: the load never persists a migration (#893).
+  const projectConfig = await detectProjectConfig(undefined, undefined, { dryRun: true });
+  // A workspace is checked with what it delivers: its own selection and its children's (#913).
+  const localConfig = projectConfig ? await readWorkspaceChildren(projectConfig) : await loadLocalConfig({ dryRun: true });
+
+  if (!localConfig) return null;
+
+  const teamConfig = await loadTeamConfig(localConfig.repo.localPath, localConfig);
+
+  const toolPaths: SoloaiConfig['toolPaths'] = teamConfig
+    ? Object.fromEntries(
+      Object.entries(scopedToolPaths(teamConfig, localConfig))
+        .filter(([tool]) => !isAgentExcluded(localConfig, tool)),
+    )
+    : {};
+
+  // Hook checks must look where hooks are actually injected. resolveHookScope
+  // maps a non-self project scope to HOME (#264), matching the injection path in
+  // init/pull/hooks-cmd — otherwise doctor checks <projectRoot>/.claude while the
+  // hooks live in ~/.claude and always reports them missing. The paths have to
+  // follow the same scope, or a tool whose user-scope prefix differs from its
+  // project-scope one (`qoder-cn`, OpenCode) is probed under the wrong prefix.
+  const hookScope = resolveHookScope(localConfig);
+
+  const hookToolPaths: SoloaiConfig['toolPaths'] = teamConfig
+    ? Object.fromEntries(
+      Object.entries(hookToolPathsForConfig(teamConfig, localConfig))
+        .filter(([tool]) => !isAgentExcluded(localConfig, tool)),
+    )
+    : {};
+
+  const baseDir = hookScope.baseDir;
+  const teamEnv = resolvesTeamEnv(localConfig) ? await resolveTeamEnv(localConfig) : undefined;
+
+  return { localConfig, teamConfig, toolPaths, hookToolPaths, baseDir, teamEnv, gitContext: options.gitContext };
+}
+
+/**
+ * Which caller the registry is being built for.
+ *
+ * `pull` runs the registry again at the end of an interactive sync, under a
+ * budget that covers building it as well as running it. Skills and docs cost a
+ * stat per item; rules cost a read per rule per tool and agents parse every
+ * spec. Spending the budget on those loses the cheap checks that catch the bug
+ * this whole line of work exists for, so they are `doctor`-only.
+ *
+ * The stage is a property of the caller, not of a check, which is why it is an
+ * argument here rather than a third optional flag on `Check` beside `source`
+ * and `reportedByPull`.
+ */
+export type CheckStage = 'pull' | 'doctor';
+
+/**
+ * Directories whose lock files the zombie-lock check walks (#1027): the soloai
+ * home (the shared locks, every partition's worktree locks, votes/queue/…),
+ * plus the business repo's `.soloai` (the bootstrap lock), when there is one.
+ */
+function zombieLockRoots(localConfig: LocalConfig): string[] {
+  const roots = [getSoloaiHomeDir()];
+
+  if (localConfig.repo.businessRepoRoot) roots.push(path.join(localConfig.repo.businessRepoRoot, '.soloai'));
+
+  return roots;
+}
+
+/**
+ * The check registry. Exported so callers other than `soloai doctor` can run
+ * the same diagnostics and act on the result.
+ */
+export async function buildChecks(ctx: DoctorContext, stage: CheckStage = 'doctor'): Promise<Check[]> {
+  const { localConfig, teamConfig, toolPaths, hookToolPaths, baseDir } = ctx;
+  // A member's `init --provider` choice outranks the team's provider (#789).
+  const providerName = localConfig.provider ?? teamConfig?.provider;
+  const checks: Check[] = [];
+
+  if (providerName === 'github') {
+    // Dynamic import to avoid loading gh-cli code when not needed
+    const { isGhInstalled, ghIsAuthenticated } = await import('./providers/github/index.js');
+    checks.push(
+      {
+        name: 'gh CLI is installed',
+        source: 'provider',
+        check: async () => isGhInstalled(),
+        fix: 'Install from https://cli.github.com/ or run `brew install gh`',
+      },
+      {
+        name: 'gh CLI is authenticated',
+        source: 'provider',
+        check: async () => ghIsAuthenticated(),
+        fix: 'Run `gh auth login` to authenticate',
+      },
+    );
+  } else if (providerName === 'gitlab') {
+    // GitLab needs no CLI — only a Personal Access Token.
+    const { gitlabIsAuthenticated } = await import('./providers/gitlab/index.js');
+    checks.push({
+      name: 'GitLab token is configured',
+      source: 'provider',
+      check: async () => gitlabIsAuthenticated(),
+      fix: 'Export GITLAB_TOKEN (a Personal Access Token with `api` scope). '
+        + 'GITLAB_PRIVATE_TOKEN and GITLAB_PAT are accepted as aliases.',
+    });
+  } else if (providerName === 'gitcode') {
+    // GitCode needs no CLI — only a Personal Access Token (env or ~/.netrc).
+    const { gitcodeIsAuthenticated } = await import('./providers/gitcode/index.js');
+    checks.push({
+      name: 'GitCode token is configured',
+      source: 'provider',
+      check: async () => gitcodeIsAuthenticated(),
+      fix: 'Export GITCODE_TOKEN (a GitCode Personal Access Token), or run `soloai init` '
+        + 'to paste one interactively. GC_TOKEN is accepted as an alias.',
+    });
+  } else if (providerName === 'codeup') {
+    // Codeup needs no CLI — only a Personal Access Token (env or ~/.netrc).
+    const { codeupIsAuthenticated } = await import('./providers/codeup/index.js');
+    checks.push({
+      name: 'Codeup token is configured',
+      source: 'provider',
+      check: async () => codeupIsAuthenticated(),
+      fix: 'Export CODEUP_TOKEN (a Yunxiao/Codeup Personal Access Token), or run `soloai init` '
+        + 'to paste one interactively. YUNXIAO_TOKEN is accepted as an alias.',
+    });
+  }
+
+  checks.push(
+    {
+      name: 'Team repo exists locally',
+      source: 'local',
+      check: async () => pathExists(localConfig.repo.localPath),
+      fix: 'Run `soloai init` to clone the team repo',
+    },
+    {
+      name: 'Team config (soloai.yaml) is valid',
+      source: 'local',
+      check: async () => {
+        const config = await loadTeamConfig(localConfig.repo.localPath, localConfig);
+
+        return config !== null;
+      },
+      fix: 'Check soloai.yaml in team repo for syntax errors',
+    },
+    {
+      // A contribution is kept locally when it cannot be published. Without
+      // this check a member whose pushes are rejected queues notes forever and
+      // is told each time that the next pull will retry.
+      name: 'Contributed learnings are published',
+      source: 'local',
+      // pullForScope warns about the queue on its own, with the push error
+      // attached; this check is the standing version of it for `soloai doctor`.
+      reportedByPull: 'pending-learnings',
+      check: async () => {
+        const { listPendingLearnings } = await import('./utils/pending-learnings.js');
+
+        return (await listPendingLearnings(localConfig)).length === 0;
+      },
+      fix: 'Run `soloai pull` to publish them. If they stay queued, check that you '
+        + 'can push to the team repo (run with --verbose to see the push error).',
+    },
+    {
+      // A score label waits on this machine until a push or a pull publishes it.
+      name: 'Score labels are published',
+      source: 'local',
+      check: async () => {
+        const { LabelStore } = await import('./scorers/label-store.js');
+
+        return await LabelStore.unpublished(localConfig) === 0;
+      },
+      fix: 'Run `soloai score --push` to publish them; it says why when it cannot.',
+    },
+    {
+      // A dead process's lock cannot block anything — the next writer of that
+      // same lock reclaims it — but a leftover file is exactly the noise #1027
+      // reports, and the only way a SIGKILLed run ever gets cleaned up.
+      name: 'No lock files are left behind by dead processes',
+      source: 'local',
+      informational: true,
+      check: async () => {
+        const { listZombieLocks } = await import('./update.js');
+
+        return (await listZombieLocks(zombieLockRoots(localConfig))).length === 0;
+      },
+      fix: 'Run `soloai doctor --fix` to remove them. They are reclaimed anyway the '
+        + 'next time the same lock is taken; removing them only clears the noise.',
+    },
+    ...buildWorkspaceChildrenChecks(localConfig),
+    ...await buildGitHookChecks(localConfig, stage),
+    ...await buildTrackedHookIndexCheck(localConfig),
+    ...buildToolRootChecks(localConfig, teamConfig),
+    ...buildOhMyPiPiHomeCheck(localConfig, teamConfig),
+    ...buildToolHomeChecks(localConfig),
+    ...await buildEnabledToolChecks(ctx),
+    ...await buildHeldSurfaceChecks(ctx),
+    ...await buildHookChecks(toolPaths, hookToolPaths, baseDir, installOf(teamConfig ?? { toolPaths }, localConfig)),
+    ...await buildDeliveryChecks(ctx),
+    ...await buildSkillDirChecks(ctx),
+    ...await buildRecordedPlaceChecks(ctx, 'rules'),
+    ...await buildRecordedPlaceChecks(ctx, 'blocks'),
+    ...await buildAgentPlaceChecks(ctx),
+    // Built only for `doctor`: the work is in building these, not in running
+    // them, so skipping them post-pull is what keeps the budget for the rest.
+    ...(stage === 'doctor' ? await buildRulesDeliveryChecks(ctx) : []),
+    ...(stage === 'doctor' ? await buildAgentsDeliveryChecks(ctx) : []),
+    ...(stage === 'doctor' ? await buildInstructionDeliveryChecks(ctx) : []),
+    ...(stage === 'doctor' ? await (await import('./doctor-sandboxes.js')).buildSandboxProfileChecks(ctx, process.cwd()) : []),
+    ...await buildAgentModelChecks(ctx, stage),
+    ...await buildMcpDeliveryChecks(ctx),
+    ...await buildMcpReadFileChecks(ctx),
+    ...await buildLocalAgentMcpLocationChecks(ctx),
+    ...await buildMcpReadGateChecks(ctx),
+    ...await buildHookReadGateChecks(ctx),
+    ...await buildMcpGitExcludeCheck(ctx),
+    ...await buildDeliveredGitExcludeChecks(ctx),
+    ...await buildLocalAgentGitExcludeChecks(),
+    ...await buildDocsCheck(ctx),
+    ...await buildEnvDeliveryCheck(ctx),
+    ...await buildEntryResolutionChecks(ctx),
+    ...buildSecretValuesCheck(ctx),
+    ...await buildEntryScopeKeyCheck(ctx),
+  );
+
+  return checks;
+}
+
+/**
+ * A workspace with children (#913): every folder set up under it is read, or
+ * the ones left out are named with what to do. None for a scope without
+ * children.
+ */
+function buildWorkspaceChildrenChecks(localConfig: LocalConfig): Check[] {
+  const found = localConfig.children;
+
+  if (!found) return [];
+
+  return [{
+    name: 'The workspace reads every child set up under it',
+    source: 'local',
+    reportedByPull: 'workspace-children',
+    check: async () => found.leftOut.length === 0,
+    fix: `${found.leftOut.map((child) => `${child.path} is left out: ${child.reason}`).join('; ')}. `
+      + 'Set each one up with this workspace\'s team repo (`soloai init <team repo>` there) to include it.',
+  }];
+}
+
+/**
+ * Project scope: whether soloai's git hook is installed (`doctor` only: pull
+ * installs it, and a member on an old git would hear it after every pull), and
+ * the failure its last silent run recorded (git-hook.ts), which `pull`
+ * mentions itself. A project root outside git has no hook to report.
+ */
+async function buildGitHookChecks(localConfig: LocalConfig, stage: CheckStage): Promise<Check[]> {
+  if (localConfig.scope !== 'project' || !localConfig.projectRoot) return [];
+  const { gitHookStatus, describeMissingGitHook, readGitHookFailure, describeGitHookFailure } = await import('./git-hook.js');
+  // A project root that no longer exists cannot be asked (git refuses the cwd).
+  const status = stage === 'doctor' ? await gitHookStatus(localConfig.projectRoot).catch(() => null) : null;
+  const failure = await readGitHookFailure(localConfig);
+  const report = failure ? describeGitHookFailure(failure) : null;
+
+  const installed: Check[] = [];
+
+  if (status && (status.installed || status.reason !== 'not-a-repository')) {
+    const hookCheck: Check = {
+      name: 'Git hook syncs new worktrees and git pull',
+      source: 'local',
+      check: async () => status.installed,
+    };
+
+    if (!status.installed) hookCheck.fix = describeMissingGitHook(status);
+    installed.push(hookCheck);
+  }
+
+  return [
+    ...installed,
+    report
+      ? {
+        name: `Last git hook run failed: ${report.message}`,
+        source: 'local',
+        reportedByPull: 'git-hook-failure',
+        check: async () => false,
+        fix: report.fix,
+      }
+      : { name: 'No git hook failure recorded', source: 'local', check: async () => true },
+  ];
+}
+
+/**
+ * Project scope: the hook index and the package lock a release before #993
+ * kept in the working tree, when git tracks them. Pull moves the index's
+ * records to the data home, and the lock is copied there, but a tracked file
+ * is left for the member to untrack (`migrateLegacyManagedHooks`,
+ * `packageLockDir`).
+ */
+async function buildTrackedHookIndexCheck(localConfig: LocalConfig): Promise<Check[]> {
+  if (localConfig.scope !== 'project' || !localConfig.projectRoot) return [];
+  const root = localConfig.projectRoot;
+  const { gitTracks } = await import('./git-exclude.js');
+
+  const legacyFiles = [
+    { file: legacyManagedHooksPath(root), what: 'hook index', after: 'soloai pull deletes it once nothing in it is needed' },
+    { file: path.join(root, '.soloai', 'soloai.lock'), what: 'package lock', after: 'the next `soloai packages install` or session start deletes it' },
+  ];
+
+  const checks: Check[] = [];
+
+  for (const { file, what, after } of legacyFiles) {
+    if (!await pathExists(file) || (await gitTracks(file)).kind !== 'tracked') continue;
+    const rel = path.relative(root, file).split(path.sep).join('/');
+    checks.push({
+      name: `${file} is tracked by git`,
+      source: 'local',
+      informational: true,
+      check: async () => false,
+      fix: `soloai keeps its ${what} in its data home now; this copy is left over from an older release. `
+        + `Run \`git rm --cached ${rel}\` in ${root} and commit, so it leaves the repository; ${after}.`,
+    });
+  }
+
+  return checks;
+}
+
+/**
+ * Run every check once, in registry order. `onResult` reports each one as it
+ * lands, so the human rendering keeps streaming while a slow check (a provider
+ * CLI auth probe) is still running.
+ */
+export async function runChecks(
+  checks: Check[],
+  onResult?: (result: CheckResult) => void,
+): Promise<CheckResult[]> {
+  const results: CheckResult[] = [];
+
+  for (const { name, check, fix } of checks) {
+    const outcome = await check();
+    const result: CheckResult = outcome === 'warn' ? { name, ok: true, warning: true, fix } : outcome ? { name, ok: true } : { name, ok: false, fix };
+    results.push(result);
+    onResult?.(result);
+  }
+
+  return results;
+}
+
+/** `doctor --fix` for workflow runs: what it removed of each settled run, under the retention it names with its source. */
+async function sweepRunLeftovers({ localConfig, teamConfig }: DoctorContext): Promise<void> {
+  const { sweepLeftovers, warnNotDeleted } = await import('./workflow/leftovers.js');
+  const checkout = localConfig.repo.businessRepoRoot ?? localConfig.projectRoot ?? process.cwd();
+  const { retention, swept } = await sweepLeftovers(localConfig, teamConfig, { now: Date.now(), checkout });
+  const from = retention.file === undefined ? 'the default' : retention.file;
+
+  if (swept.length === 0) return;
+  log.info(`Removed what ${swept.length} workflow run(s) left behind (workflows.retention ${retention.text}, from ${from}):`);
+
+  for (const run of swept) {
+    const removed = [...run.branches, ...run.worktrees.map((dir) => `worktree ${dir}`), ...run.refs];
+
+    log.info(`  ${run.run} (settled ${run.settledAt}${run.from === 'soloai-reports' ? ', from soloai-reports' : ''}): ${removed.length > 0 ? removed.join(', ') : 'nothing'}`);
+
+    warnNotDeleted(run.run, run.failed);
+  }
+
+  log.info('');
+}
+
+/** The only writer of the JSON channel. */
+function emitReport(report: DoctorReport): void {
+  console.log(JSON.stringify(report, null, 2));
+}
+
+/**
+ * The human rendering of one finished check, as lines. Exported because `pull`
+ * prints the same shape through the logger rather than stdout — one definition
+ * of the glyphs and the indent, two sinks.
+ */
+export function formatCheckResult({ name, ok, warning, fix }: CheckResult): string[] {
+  if (ok && !warning) return [`  ✔ ${name}`];
+  const mark = warning ? '⚠' : '✖';
+
+  return fix ? [`  ${mark} ${name}`, `    → ${fix}`] : [`  ${mark} ${name}`];
+}
+
+/** The run mode row: the mode and its source, with a warning when SOLOAI_MODE held a value it ignored. */
+function formatRunMode(runMode: ExplainedRunMode): string {
+  const { mode, source } = runMode;
+
+  return 'ignored' in runMode && runMode.ignored !== undefined
+    ? `  ⚠ Run mode: ${mode} (${source}). SOLOAI_MODE="${runMode.ignored}" is not attended or unattended, so it is ignored.`
+    : `  ✔ Run mode: ${mode} (${source})`;
+}
+
+function renderResult(result: CheckResult): void {
+  for (const line of formatCheckResult(result)) console.log(line);
+}
+
+export async function doctor(options: DoctorOptions): Promise<boolean> {
+  const jsonMode = options.json === true;
+
+  log.info('Running diagnostics...\n');
+  // Information, not a check: an unknown SOLOAI_MODE fails nothing.
+  const runMode = explainRunMode(process.env);
+  const ctx = await resolveDoctorContext();
+
+  if (!ctx) {
+    const notInitialized: CheckResult = {
+      name: 'SoloAI is not initialized',
+      ok: false,
+      fix: 'Run `soloai init <repo-url>` in a project, or add `--scope user` for all projects',
+    };
+
+    if (jsonMode) {
+      emitReport({ ok: false, scope: null, runMode, checks: [notInitialized] });
+    } else {
+      console.log('  Scope: not initialized\n');
+      console.log(formatRunMode(runMode));
+      renderResult(notInitialized);
+      console.log('');
+    }
+
+    log.warn('Initialization is required before diagnostics can run.');
+
+    return false;
+  }
+
+  const { localConfig } = ctx;
+  const scope = localConfig.scope ?? 'user';
+
+  if (!jsonMode) {
+    const scopeLabel = `${installScopeName(scope)}${scope === 'project' && localConfig.projectRoot ? ` (${localConfig.projectRoot})` : ''}`;
+    console.log(`  Scope: ${scopeLabel}\n`);
+    console.log(formatRunMode(runMode));
+  }
+
+  // --fix runs before the checks, so the report reflects the post-cleanup state.
+  if (options.fix) {
+    const { removeZombieLocks } = await import('./update.js');
+    const removed = await removeZombieLocks(zombieLockRoots(localConfig));
+
+    if (removed.length > 0) {
+      log.info(`Removed ${removed.length} lock file(s) left behind by dead processes:`);
+
+      for (const p of removed) log.info(`  ${p}`);
+      log.info('');
+    }
+
+    await sweepRunLeftovers(ctx);
+
+    if (ctx.teamConfig) {
+      try {
+        await releaseRemovedCheckoutHooks(ctx.teamConfig, localConfig);
+      } catch (e) {
+        log.warn(`Could not remove the team hooks a removed checkout left in HOME: ${e instanceof Error ? e.message : String(e)}. Run soloai doctor --fix again.`);
+      }
+    }
+  }
+
+  // Doctor only: it spawns `codex app-server`, which the post-pull pass skips.
+  const codexTrust = await codexHookTrust(ctx);
+  const results = await runChecks([...await buildChecks(ctx), ...codexTrust.checks], jsonMode ? undefined : renderResult);
+  let allPassed = results.every((r) => r.ok);
+
+  const { pkgDoctorReport } = await import('./pkg/commands.js');
+  const packageReport = await pkgDoctorReport(localConfig, process.cwd());
+
+  if (packageReport && !packageReport.allPassed) allPassed = false;
+
+  // Info, not checks: which namespace item or entry replaces which root one
+  // (#707), a model alias an agent uses from a namespace not active here, and
+  // how each alias agent's model resolved in each tool (#830).
+  const { ruleChannelNotes } = await import('./resources/rules.js');
+  const { dshSandboxNote } = await import('./dsh-hooks.js');
+  const { scorerNotes } = await import('./doctor-scorers.js');
+  const { shadowedWorkflowSkills } = await import('./workflow/discovery/workflow-skills.js');
+
+  const notes = [
+    ...await buildNamespaceNotes(ctx),
+    ...await entryNamespaceNotes(ctx),
+    // Hook entries a pull keeps as the member's (#993): the team's own entries are written beside them.
+    ...ctx.teamConfig ? await keptTeamHookEntries(ctx.teamConfig, localConfig) : [],
+    ...await aliasNamespaceNotes(ctx),
+    ...await agentModelNotes(ctx),
+    // Invalid scorer files and scorers a workflow step lists without one, which a silent hook pull never shows.
+    ...await scorerNotes(localConfig),
+    // A team or member skill named workflow-<name> stands in for the skill pull generates (#1086).
+    ...ctx.teamConfig ? await shadowedWorkflowSkills({ teamConfig: ctx.teamConfig, localConfig }) : [],
+    ...(await envAdvisories(localConfig, ctx.teamConfig, ctx.teamEnv)).map(describeEnvAdvisory),
+    // A team MCP server a tool cannot use over its transport.
+    ...await mcpTransportNotes(ctx),
+    ...await envLoaderNotes(ctx),
+    ...await ruleChannelNotes(localConfig),
+    ...[await dshSandboxNote(localConfig)].filter((note): note is string => note !== null),
+    ...codexTrust.notes,
+    ...toolPathsDroppedKeyNotes(ctx),
+    usageReportNote(ctx),
+    ...await machineUnreadKeyNotes(),
+    ...SessionPolicy.publish(localConfig, ctx.teamConfig).problems.map((problem) => `${problem}.`),
+    ...await unreadSessionToolNotes(ctx),
+    // What git sees of the delivered team resources, and what no pull changes (#915).
+    ...await deliveredGitExcludeNotes(ctx),
+    ...await localAgentGitExcludeNotes(),
+    ...await keptDocNotes(ctx),
+    ...await skillReadNotes(ctx),
+    ...await recordedPlaceNotes(ctx, 'rules'),
+    ...await recordedPlaceNotes(ctx, 'blocks'),
+    // A team timeout for the TodoWrite entry soloai no longer installs (#1788).
+    ...await retiredBuiltinOverrideNotes(ctx),
+    // Which copies of soloai this machine has run, and how to update the
+    // layouts npm must not touch (#1753).
+    ...installationNotes(),
+  ];
+
+  const memberSettings = await memberSettingsReport(ctx);
+
+  if (jsonMode) {
+    const report: DoctorReport = { ok: allPassed, scope, runMode, checks: results, memberSettings };
+
+    // pkgDoctorReport renders its own lines; they are human text, not checks.
+    if (packageReport) report.packages = { ok: packageReport.allPassed, lines: packageReport.lines };
+
+    if (notes.length > 0) report.notes = notes;
+    emitReport(report);
+
+    return allPassed;
+  }
+
+  if (packageReport) {
+    for (const line of packageReport.lines) console.log(line);
+  }
+
+  const settingLines = memberSettingLines(memberSettings, localConfig.scope);
+
+  if (settingLines.length > 0) {
+    console.log('');
+    log.info('Member settings:');
+
+    for (const line of settingLines) console.log(line);
+  }
+
+  if (notes.length > 0) {
+    console.log('');
+
+    for (const note of notes) log.info(note);
+  }
+
+  console.log('');
+
+  if (allPassed) {
+    log.success('All checks passed!');
+  } else {
+    log.warn('Some checks failed. See suggestions above.');
+  }
+
+  return allPassed;
+}

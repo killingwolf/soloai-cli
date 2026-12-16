@@ -1,0 +1,195 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { LocalConfig } from '../types.js';
+import { commitFile, initRepo, recordDelivery } from './helpers/delivered-checkout.js';
+
+const { mockPull, mockSeed } = vi.hoisted(() => ({
+  mockPull: vi.fn().mockResolvedValue(undefined),
+  mockSeed: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('../pull.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../pull.js')>()), pull: mockPull }));
+vi.mock('../project-agent-root.js', () => ({ seedProjectAgentRoot: mockSeed }));
+vi.mock('../pkg/pkg-hint.js', () => ({
+  packageManifestHashForCwd: vi.fn().mockResolvedValue(null),
+  stashPackageHintAfterPull: vi.fn().mockResolvedValue(undefined),
+}));
+
+const { checkoutRecordKey } = await import('../pull.js');
+const {
+  explainRunMode, LAUNCH_PAYLOAD_KEY, launchEnv, launchedBy, launchHoldsCheckout, readLaunch, readSessionRun, resolveRunMode, SESSION_RUN_PAYLOAD_KEY,
+  sessionRun, workflowLaunch,
+} = await import('../launch-context.js');
+const { buildHandlerRegistry } = await import('../hook-handlers.js');
+
+const dirs: string[] = [];
+
+afterEach(() => {
+  vi.clearAllMocks();
+  for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+/** A project checkout a pull of the team clone's head delivered to claude. */
+async function delivered(): Promise<{ config: LocalConfig; project: string; team: string }> {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'soloai-launch-'));
+  dirs.push(root);
+  const team = path.join(root, 'team');
+  const project = path.join(root, 'project');
+  initRepo(team);
+  initRepo(project);
+  commitFile(project, 'README.md');
+  const rev = commitFile(team, 'skills/review/SKILL.md');
+  const config: LocalConfig = {
+    repo: { localPath: team, remote: 'local', kind: 'git' },
+    username: 'tester',
+    scope: 'project',
+    additionalRoles: [],
+    projectRoot: project,
+    dataHome: path.join(root, 'data'),
+  };
+  await recordDelivery(config, { rev: rev.slice(0, 7), targets: ['claude'] });
+  return { config, project, team };
+}
+
+describe('the workflow launch signal (#1176)', () => {
+  it('reads back the launch its environment carries, and nothing from a partial one', async () => {
+    const { config } = await delivered();
+    const launch = await workflowLaunch(config, 'claude');
+
+    expect(launch).toEqual({ by: 'workflow', tool: 'claude', checkout: await checkoutRecordKey(config) });
+    expect(launchEnv(launch!)).toMatchObject({ SOLOAI_LAUNCHED_BY: 'workflow' });
+    expect(readLaunch({ ...process.env, ...launchEnv(launch!) })).toEqual(launch);
+    expect(readLaunch({ SOLOAI_LAUNCHED_BY: 'workflow', SOLOAI_LAUNCHED_TOOL: 'claude' })).toBeUndefined();
+    expect(readLaunch({ ...launchEnv(launch!), SOLOAI_LAUNCHED_BY: 'confined' })).toBeUndefined();
+    expect(readLaunch(undefined)).toBeUndefined();
+  });
+
+  it('holds the checkout only for the tool and checkout it was launched in', async () => {
+    const { config } = await delivered();
+    const launch = (await workflowLaunch(config, 'claude'))!;
+
+    expect(await launchHoldsCheckout(config, launch)).toBe(true);
+    expect(await launchHoldsCheckout(config, { ...launch, checkout: 'another-checkout' })).toBe(false);
+    expect(await launchHoldsCheckout(config, { ...launch, tool: 'codex' })).toBe(false);
+  });
+});
+
+describe('the run mode of a launch', () => {
+  it.each([
+    [{ SOLOAI_MODE: 'attended', CI: '1' }, 'attended'],
+    [{ SOLOAI_MODE: 'unattended' }, 'unattended'],
+    [{ SOLOAI_MODE: '', CI: '1' }, 'unattended'],
+    [{ CI: '1' }, 'unattended'],
+    [{ CI: 'true' }, 'unattended'],
+    [{ CI: ' FALSE ' }, 'attended'],
+    [{ CI: '0' }, 'attended'],
+    [{ CI: '' }, 'attended'],
+    [{}, 'attended'],
+  ] as const)('reads %o as %s: SOLOAI_MODE, then CI, then attended', (env, mode) => {
+    expect(resolveRunMode(env)).toBe(mode);
+  });
+
+  it('ignores a SOLOAI_MODE that names no mode, and says so on stderr once', () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    expect(resolveRunMode({ SOLOAI_MODE: 'bogus', CI: '1' })).toBe('unattended');
+    expect(resolveRunMode({ SOLOAI_MODE: 'bogus' })).toBe('attended');
+    expect(stderr.mock.calls.map(([text]) => String(text))).toEqual([
+      'soloai: SOLOAI_MODE is "bogus", which is neither attended nor unattended, so soloai ignores it and reads the mode from CI. Set SOLOAI_MODE to attended or unattended, or unset it.\n',
+    ]);
+    stderr.mockRestore();
+  });
+});
+
+describe('the source of a run mode (#1384)', () => {
+  it.each([
+    [{ SOLOAI_MODE: 'unattended' }, { mode: 'unattended', source: 'SOLOAI_MODE' }],
+    [{ CI: 'true' }, { mode: 'unattended', source: 'CI' }],
+    [{ CI: 'false' }, { mode: 'attended', source: 'default' }],
+    [{}, { mode: 'attended', source: 'default' }],
+  ] as const)('explains %o as %o', (env, explained) => {
+    expect(explainRunMode(env)).toEqual(explained);
+  });
+
+  it('names the SOLOAI_MODE value it ignored, and leaves the warning to its caller', () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    try {
+      expect(explainRunMode({ SOLOAI_MODE: 'robot', CI: '1' })).toEqual({ mode: 'unattended', source: 'CI', ignored: 'robot' });
+      expect(stderr).not.toHaveBeenCalled();
+    } finally {
+      stderr.mockRestore();
+    }
+  });
+});
+
+describe('who launched a session (#1384)', () => {
+  it.each([
+    [{ SOLOAI_LAUNCHED_BY: 'workflow' }, 'workflow'],
+    [{ SOLOAI_LAUNCHED_BY: 'confined', SOLOAI_WORKFLOW_ATTEMPT: 'r0123456789abcdef/a0000000a' }, 'confined'],
+    [{ SOLOAI_WORKFLOW_ATTEMPT: 'r0123456789abcdef/a0000000a' }, 'workflow'],
+    [{ SOLOAI_LAUNCHED_BY: '' }, undefined],
+    [{}, undefined],
+  ] as const)('reads %o as %s', (env, by) => {
+    expect(launchedBy(env)).toBe(by);
+  });
+
+  it('forwards the mode and launcher through the payload, and reads nothing from a payload without them', () => {
+    const run = sessionRun({ CI: '1', SOLOAI_LAUNCHED_BY: 'workflow' });
+
+    expect(run).toEqual({ runMode: 'unattended', launchedBy: 'workflow' });
+    expect(sessionRun({})).toEqual({ runMode: 'attended' });
+    expect(readSessionRun({ [SESSION_RUN_PAYLOAD_KEY]: run })).toEqual(run);
+    expect(readSessionRun({ [SESSION_RUN_PAYLOAD_KEY]: { runMode: 'robot' } })).toBeUndefined();
+    expect(readSessionRun({})).toBeUndefined();
+  });
+});
+
+describe('the session-start pull of a tool a workflow launched (#1176)', () => {
+  const pullHandler = () => buildHandlerRegistry().find((r) => r.event === 'session-start' && r.handler.name === 'pull')!.handler;
+
+  it('leaves a checkout with a complete delivery as it is, even with a newer team commit', async () => {
+    const { config, project, team } = await delivered();
+    commitFile(team, 'skills/review/later.md');
+    const launch = (await workflowLaunch(config, 'claude'))!;
+
+    await pullHandler().execute({ cwd: project, [LAUNCH_PAYLOAD_KEY]: launchEnv(launch) }, 'claude', config);
+
+    expect(mockSeed).not.toHaveBeenCalled();
+    expect(mockPull).not.toHaveBeenCalled();
+  });
+
+  it('pulls as before without a launch, or one bound to another checkout', async () => {
+    const { config, project } = await delivered();
+    const launch = (await workflowLaunch(config, 'claude'))!;
+
+    await pullHandler().execute({ cwd: project }, 'claude', config);
+    await pullHandler().execute({ cwd: project, [LAUNCH_PAYLOAD_KEY]: launchEnv({ ...launch, checkout: 'another-checkout' }) }, 'claude', config);
+
+    expect(mockPull).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves the checkout as delivered for another tool the launched one starts there, even one it was not delivered to', async () => {
+    const { config, project } = await delivered();
+    const launch = (await workflowLaunch(config, 'claude'))!;
+
+    await pullHandler().execute({ cwd: project, [LAUNCH_PAYLOAD_KEY]: launchEnv(launch) }, 'codex', config);
+
+    expect(mockSeed).not.toHaveBeenCalled();
+    expect(mockPull).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no record', async (config: LocalConfig) => { fs.rmSync(path.join(config.dataHome!, 'state.json')); }],
+    ['a pending full sync', async (config: LocalConfig) => recordDelivery(config, { rev: 'HEAD', targets: ['claude'], lastPullRev: null })],
+    ['targets without the tool', async (config: LocalConfig) => recordDelivery(config, { rev: 'HEAD', targets: ['codex'] })],
+  ])('seeds and pulls a checkout with %s', async (_case, change) => {
+    const { config, project } = await delivered();
+    const launch = (await workflowLaunch(config, 'claude'))!;
+    await change(config);
+
+    await pullHandler().execute({ cwd: project, [LAUNCH_PAYLOAD_KEY]: launchEnv(launch) }, 'claude', config);
+
+    expect(mockSeed).toHaveBeenCalledWith('claude', project);
+    expect(mockPull).toHaveBeenCalledWith({ silent: true, sessionStart: true });
+  });
+});

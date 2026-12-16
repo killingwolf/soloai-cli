@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    name: Build, Typecheck & Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build CLI bundle
+        run: npm run build
+
+      - name: Check production TypeScript
+        run: |
+          if npx tsc --noEmit 2>&1 | grep -E "^(src|packages)/" | grep -v "__tests__"; then
+            exit 1
+          fi
+
+      - name: Run core SoloAI unit tests
+        run: npx vitest run src/__tests__/soloai-conflicts.test.ts
+
+      - name: Verify CLI smoke & tarball pack
+        run: |
+          node dist/index.js --version
+          npm pack --dry-run
