@@ -242,7 +242,7 @@ program
   .option('--branch <name>', 'Push to this destination branch instead of pushing directly to the default branch')
   .option('--allow-secrets', 'Push past the secret screen when it matches; the matched files are still reported')
   .option('--file <local file>', 'Push exactly this local file, byte for byte, to the path --path names. Requires --path')
-  .option('--path <team path>', 'Destination path for --file, such as benchmarks/frontend/tasks/pod-startup.yaml or scorers/review.md')
+  .option('--path <repo path>', 'Destination path for --file, such as benchmarks/frontend/tasks/pod-startup.yaml or scorers/review.md')
   .option('--carried <path@blob>', 'Override the stop for a push that would overwrite or delete a placed agent file changed upstream. Repeatable', (val: string, acc: string[]) => acc.concat(val), [])
   .action(async (cmdOpts) => {
     const globalOpts = program.opts<GlobalOptions>();
@@ -263,7 +263,8 @@ program
   .description('Sync personal (and attached team) resources into local AI tools')
   .option('--silent', 'Silent mode (for hooks)')
   .option('--force', 'Force full sync even if repo is unchanged')
-  .option('--team-ref <ref>', 'Pin this workspace to a branch, tag or commit of the repo; the default branch unpins it')
+  .option('--ref <ref>', 'Pin this workspace to a branch, tag or commit of the repo; the default branch unpins it')
+  .option('--team-ref <ref>', 'Alias for --ref')
   .action(async (cmdOpts) => {
     const globalOpts = program.opts<GlobalOptions>();
 
@@ -273,14 +274,14 @@ program
     // drives its own `session-start` webhook, so the silent hook pull never fires
     // the `pull` command event (#702 follow-up).
     const outcome = { completed: false };
-    await pull({ ...globalOpts, ...cmdOpts, interactive: !cmdOpts.silent }, outcome);
+    await pull({ ...globalOpts, ...cmdOpts, teamRef: cmdOpts.ref ?? cmdOpts.teamRef, interactive: !cmdOpts.silent }, outcome);
 
     if (!cmdOpts.silent && outcome.completed) await notifyWebhook('pull');
   });
 
 program
   .command('status')
-  .description('Show local vs team repo diff')
+  .description('Show local vs personal store diff')
   .option('--all', 'List every project data partition under ~/.soloai/projects (flags stale/orphan ones)')
   .action(async (cmdOpts) => {
     const globalOpts = program.opts<GlobalOptions>();
@@ -290,11 +291,11 @@ program
 
 program
   .command('list [type]')
-  .description('List resources (skills|rules|docs|env|agents|hooks|mcp|workflows). For skills, --source local/all also scans installed AI agent skill directories. Workflows show their source: team, soloai\'s default, or not runnable. A team folder over a soloai default shows how many of its files are its own and how many it inherits.')
+  .description('List resources (skills|rules|docs|env|agents|hooks|mcp|workflows). For skills, --source local/all also scans installed AI agent skill directories. Workflows show their source: personal, soloai\'s default, or not runnable.')
   .option('--source <src>', 'Where to look for skills: repo | local | all', 'all')
   .option('--agent <name>', 'Filter local agents by id (only applies to skills)')
   .option('--reveal', 'Show env values in plaintext (default: masked)')
-  .option('--json', 'Print the team repo\'s resources as JSON, env left out. Each file of a team folder over a soloai default has the layer it comes from: team or soloai')
+  .option('--json', 'Print the personal store\'s resources as JSON (excluding env)')
   .action(async (type, cmdOpts) => {
     const globalOpts = program.opts<GlobalOptions>();
     const { list } = await import('./status.js');
@@ -312,7 +313,7 @@ const skillCmd = program
 
 skillCmd
   .command('list')
-  .description('List team and installed skills, then the built-in catalog the CLI serves')
+  .description('List personal and installed skills, then the built-in catalog the CLI serves')
   .option('--json', 'Output the CLI-served built-in skill catalog as JSON')
   .action(async (cmdOpts) => {
     const globalOpts = program.opts<GlobalOptions>();
@@ -353,7 +354,7 @@ skillCmd
 
 const excludeCmd = skillCmd
   .command('exclude')
-  .description('Manage per-user skill and MCP server exclusion (skip sync without affecting team repo)')
+  .description('Manage local skill and MCP server exclusions (skip sync without modifying your store)')
   .action(async () => {
     const globalOpts = program.opts<GlobalOptions>();
     const { excludeList } = await import('./exclude.js');
@@ -406,7 +407,7 @@ program
   .command('doctor')
   .description('Diagnose configuration issues, and print the run mode (attended or unattended) and what set it: SOLOAI_MODE, CI, or the default')
   .option('--json', 'Output the report as JSON (suitable for CI)')
-  .option('--fix', 'Remove lock files left behind by dead processes, delete again the run branches a succeeded workflow run could not delete, remove what runs settled longer ago than workflows.retention left behind (branches but those a pull request uses, worktrees, kept refs, base pins on origin), remove the stored workflow folders no run and no pulled workflow uses, and remove the team hook entries a removed worktree of the repository left in HOME')
+  .option('--fix', 'Remove lock files left behind by dead processes, delete again the run branches a succeeded workflow run could not delete, remove what runs settled longer ago than workflows.retention left behind (branches but those a pull request uses, worktrees, kept refs, base pins on origin), remove the stored workflow folders no run and no pulled workflow uses, and remove hook entries left behind by removed worktrees in HOME')
   .action(async (cmdOpts) => {
     const globalOpts = program.opts<GlobalOptions>();
     const { doctor } = await import('./doctor.js');
@@ -418,8 +419,8 @@ program
 // ─── Roles subcommand ─────────────────────────────────────
 
 const rolesCmd = program
-  .command('roles')
-  .description('Manage team roles and resource namespaces')
+  .command('roles', { hidden: true })
+  .description('Select role-based resource namespaces (for namespaced repos)')
   .action(async () => {
     // Default action: list roles
     const { rolesList } = await import('./roles-cmd.js');
@@ -448,8 +449,8 @@ rolesCmd
 // ─── Projects subcommand ──────────────────────────────────
 
 const projectsCmd = program
-  .command('projects')
-  .description('Manage multi-project resource distribution (orthogonal to roles)')
+  .command('projects', { hidden: true })
+  .description('Select project-based resource namespaces (for multi-project repos)')
   .action(async () => {
     // Default action: list projects
     const globalOpts = program.opts<GlobalOptions>();
@@ -560,7 +561,7 @@ tagsCmd
 
 const sourceCmd = program
   .command('source')
-  .description('Manage cross-team skill sources')
+  .description('Manage external skill sources (Git repos)')
   .action(async () => {
     const { sourceList } = await import('./source.js');
     await sourceList();
@@ -568,7 +569,7 @@ const sourceCmd = program
 
 sourceCmd
   .command('add <repo>')
-  .description('Add a cross-team source repo')
+  .description('Add an external skill source repo')
   .option('--name <name>', 'Alias for this source')
   .action(async (repo: string, cmdOpts) => {
     const globalOpts = program.opts<GlobalOptions>();
@@ -628,7 +629,7 @@ program
 
 const envCmd = program
   .command('env')
-  .description('Manage team environment variables')
+  .description('Manage environment variables across AI tools')
   .option('--reveal', 'Show env variable values in plaintext (default: masked)')
   .action(async (cmdOpts) => {
     // Default action: list env vars (backward compatible)
@@ -639,7 +640,7 @@ const envCmd = program
 
 envCmd
   .command('list')
-  .description('List team environment variables')
+  .description('List configured environment variables')
   .option('--reveal', 'Show env variable values in plaintext (default: masked)')
   .action(async (_cmdOpts, command: Command) => {
     const { envList } = await import('./env-commands.js');
@@ -648,7 +649,7 @@ envCmd
 
 envCmd
   .command('add <key> [value]')
-  .description('Add or update a team environment variable, or declare a secret with --secret')
+  .description('Add or update an environment variable, or declare a secret with --secret')
   .option('-d, --description <desc>', 'Description for the variable or secret')
   .option('--secret', 'Declare a secret in env/secrets.yaml: no value, each member sets their own')
   .option('--url <url>', 'Where a member gets a value for the secret (with --secret)')
@@ -662,7 +663,7 @@ envCmd
 
 envCmd
   .command('remove <key>')
-  .description('Remove a team environment variable or declared secret')
+  .description('Remove an environment variable or declared secret')
   .option('--secret', 'Remove the declared secret only (env/secrets.yaml), for a key env.yaml also sets')
   .option('--role <ns>', 'Remove from env/<ns>/ instead of env/')
   .option('--project <id>', "Remove from the project's env namespace (resources.env in manifest/projects.yaml)")
@@ -674,10 +675,10 @@ envCmd
 
 envCmd
   .command('set <key>')
-  .description("Set your value for a secret the team declares, or an env variable it sets, for this directory's team, on this machine (prompts without echo)")
+  .description("Set your local value for a declared secret or env variable on this machine (prompts without echo)")
   .option('--stdin', 'Read the value from piped stdin')
   .option('--from-env <var>', 'Read the value from this environment variable each time it is used; no copy is stored')
-  .option('--global', 'Set a secret for every team on this machine; a value set for a team still wins')
+  .option('--global', 'Set a secret globally for every workspace on this machine')
   .action(async (key, cmdOpts) => {
     const globalOpts = program.opts<GlobalOptions>();
     const { envSet } = await import('./env-commands.js');
@@ -686,8 +687,8 @@ envCmd
 
 envCmd
   .command('unset <key>')
-  .description("Remove your value for a secret or env variable, for this directory's team, from this machine")
-  .option('--global', 'Remove the value set for every team on this machine instead')
+  .description("Remove your local value for a secret or env variable from this machine")
+  .option('--global', 'Remove the global value on this machine instead')
   .action(async (key, cmdOpts) => {
     const globalOpts = program.opts<GlobalOptions>();
     const { envUnset } = await import('./env-commands.js');
@@ -696,7 +697,7 @@ envCmd
 
 envCmd
   .command('exec <command...>')
-  .description("Run a command with this directory's team env variables and secrets (put -- before the command)")
+  .description("Run a command with configured env variables and secrets (put -- before the command)")
   .action(async () => {
     const globalOpts = program.opts<GlobalOptions>();
     const { envExec, exitLike } = await import('./env-exec.js');
@@ -809,13 +810,13 @@ workflowCmd
 
 const selfImprovementCmd = program
   .command('self-improvement')
-  .description('Improve the team\'s harness from a scorer\'s repeated failures: change the resources soloai delivers so that work like the failing one passes, with one regression task per failure, proposed as one pull request on the team repo that the next run updates. run starts the workflow soloai-self-improvement, soloai\'s default or the team\'s file of that name.');
+  .description('Improve your personal harness from repeated scorer failures (starts soloai-self-improvement)');
 
 selfImprovementCmd
   .command('run <scorer>')
   .description('Start the workflow soloai-self-improvement with --inputs {"scorer":"<scorer>","suite":"<--suite>"} and drive it. A team\'s workflows/soloai-self-improvement.yaml replaces soloai\'s default, and must take inputs scorer and suite. The default reads digest --json --scorer and improves only when it says ready: two failures or more of the scorer in the last 30 days that a task can start from, or one more for a proposal already on origin. Its prompt step needs a sandbox, and runs in a fresh clone of the team repo on soloai/self-improvement/<scorer>, whose pull request it opens or updates. Prints the run\'s done envelope.')
-  .option('--suite <dir>', 'The suite the regression tasks go in, which the team repo\'s default branch must have', 'benchmarks/regressions')
-  .option('--driver <kind>', 'The driver that runs it: local, or skill, which only a team workflow with invoke: allow or ask accepts; soloai\'s default denies agents. Without it, workflows.driver decides, else local')
+  .option('--suite <dir>', 'Suite directory for generated regression tasks', 'benchmarks/regressions')
+  .option('--driver <kind>', 'Driver to run the workflow (local or skill; defaults to workflows.driver or local)')
   .option('--tools <list>', 'The tools its prompt steps run on, as workflow start --tools takes them, such as default=claude')
   .option('--sandbox', 'With --driver local, declare this machine a sandbox for this run, where the prompt step, which edits files without asking, may run. The run remembers it on this install, so workflow resume keeps it. workflows.sandbox in config declares it for every process.')
   .action(async (scorer: string, cmdOpts: { suite: string; driver?: string; tools?: string; sandbox?: boolean }) => {
@@ -825,16 +826,16 @@ selfImprovementCmd
 
 const benchmarkCmd = program
   .command('benchmark')
-  .description('Run a benchmark suite, and the commands its run\'s steps run. run starts the workflow soloai-benchmark, soloai\'s default or the team\'s file of that name, whose plan and report steps run the other commands, and whose check steps run each task\'s own check; try needs no run.');
+  .description('Run a benchmark suite across tools, models, or prompt revisions (starts soloai-benchmark)');
 
 benchmarkCmd
   .command('run <suite>')
   .description('Plan benchmark suite <suite> without a run first, so a suite that cannot run leaves none, then start the workflow soloai-benchmark with --inputs {"suite":"<suite>","aliases":"team","tasks":[],"arms":[],"fail_on_regression":false} ("member" with --member-aliases; the ids --task and --arm name; true with --fail-on-regression) and the suite\'s timeout as --timeout, and drive it. A team\'s workflows/soloai-benchmark.yaml replaces soloai\'s default, and must take input suite; it gets aliases, tasks, arms and fail_on_regression only when it declares them. Prints the run\'s done envelope and, on stderr, the results. Exits 1 when the run failed or was cancelled, or a finally step, its report, its checks gate (a baseline or trial check that could not run), its results gate (no trial produced a result and a trial ended in an error) or its regression gate, failed or was cancelled; a record still pending publication never changes the exit code.')
   .option('--driver <kind>', 'The driver that runs it: local, or skill. Without it, workflows.driver decides, else local')
   .option('--sandbox', 'With --driver local, declare this machine a sandbox for this run, where the trials, which need strict sandbox isolation, may run. The run remembers it on this install, so workflow resume keeps it. workflows.sandbox in config declares it for every process.')
-  .option('--member-aliases', 'Resolve each arm\'s model alias with your own ~/.soloai/models/aliases.yaml over the team\'s models/aliases.yaml, which alone resolves them otherwise: starts the workflow with input aliases member instead of team. The results table and the record show member as the source of a model your file decided.')
-  .option('--task <id>', 'Run only this task of the suite: one baseline and its trials. Repeatable. Starts the workflow with input tasks, [] without it; a team file that takes no input tasks is refused.', (value: string, previous: string[]) => previous.concat(value), [])
-  .option('--arm <name>', 'Run only this arm of the suite. Repeatable. Starts the workflow with input arms, [] without it; a team file that takes no input arms is refused.', (value: string, previous: string[]) => previous.concat(value), [])
+  .option('--member-aliases', 'Prefer ~/.soloai/models/aliases.yaml over repo models/aliases.yaml when resolving arm model aliases')
+  .option('--task <id>', 'Run only this task of the suite (repeatable)', (value: string, previous: string[]) => previous.concat(value), [])
+  .option('--arm <name>', 'Run only this arm of the suite (repeatable)', (value: string, previous: string[]) => previous.concat(value), [])
   .option('--fail-on-regression', 'Also exit 1 when an arm\'s pass rate dropped by more than chance against the newest earlier succeeded run of the suite published on soloai-reports with the same arms, trials paired by task and repetition as the dashboard\'s Compare pairs them, a pair left out when its task changed or two different judges decided it: starts the workflow with input fail_on_regression true, false without it, and its regression step fails. With no such run, print a notice and leave the exit code alone. A team file that takes no input fail_on_regression is refused.')
   .action(async (suite: string, cmdOpts: { driver?: string; sandbox?: boolean; memberAliases?: boolean; task: string[]; arm: string[]; failOnRegression?: boolean }) => {
     const { benchmarkRun } = await import('./workflow-commands.js');
@@ -870,7 +871,7 @@ benchmarkCmd
 
 const scoreCmd = program
   .command('score')
-  .description('Label a workflow pass or a finished agent session with team scorers (scorers/<name>.md or scorers/<name>/SCORER.md). --run <id>, --session <id> or --team-session <name>, with --scorer, starts the default workflow soloai-score for that subject with demand named (no sampling; a failed or expired judgment opens again), on the driver --driver or workflows.driver names, else local, and prints the labels it wrote. A run for a driver this machine does not run waits for it, and the command says how to drive it here. A person starts it from their own terminal: from an agent session the start answers invoke_denied, and an agent judges its session with /soloai-share-session instead. The pass, session, scorers and --label value are checked before any run starts. When only a judge step no tool here can run is left, it exits 1 with judge_pending and the labels already written; a scorer with no label exits 1 with its code. A scorer file (--scorer ./scorers/x.md, or ./scorers/x/SCORER.md for a scorer folder) starts the default workflow soloai-try-scorer instead, which judges the session and its first prompt alone and stores no label; from an agent session it answers invoke_denied, and an agent tries a scorer with /soloai-new-scorer. Prints one JSON envelope; --drain prints lines.')
+  .description('Score a workflow pass or finished AI session with scorers (scorers/<name>.md)')
   .option('--run <id>', 'Label a pass of this run on demand, with --scorer: a scorer a step of the run lists, read at the team revision the run started from. Refused with step_ambiguous, step_not_found or pass_not_found as --step and --pass say, and with evidence_missing, naming each, when a commit or a session the pass recorded is no longer on this machine; no run starts and no label is written.')
   .option('--step <path>', 'With --run: the step path, such as review or check.review; optional when the run lists the scorers on one step only')
   .option('--pass <n>', 'With --run: the pass to judge; default the step\'s latest succeeded pass')
@@ -992,7 +993,7 @@ const hooksCmd = program
 
 hooksCmd
   .command('list')
-  .description('List hook install status + effective built-in (A) and team (B) hooks')
+  .description('List hook install status + effective built-in and custom hooks')
   .action(async () => {
     const globalOpts = program.opts<GlobalOptions>();
     const { hooksList } = await import('./hooks-cmd.js');
@@ -1024,11 +1025,11 @@ hooksCmd
 
 const mcpCmd = program
   .command('mcp')
-  .description('Manage team MCP servers across AI tools');
+  .description('Manage MCP servers across AI tools');
 
 mcpCmd
   .command('list')
-  .description('List team MCP servers and their per-tool install status')
+  .description('List MCP servers and their per-tool install status')
   .action(async () => {
     const globalOpts = program.opts<GlobalOptions>();
     const { mcpList } = await import('./mcp-cmd.js');
@@ -1037,7 +1038,7 @@ mcpCmd
 
 mcpCmd
   .command('inject')
-  .description('Inject team MCP servers into all AI tool configs')
+  .description('Inject MCP servers into all AI tool configs')
   .option('--dry-run', 'Show what would change without writing')
   .option('--force', 'Overwrite servers that collide with user-owned entries')
   .action(async (cmdOpts) => {
@@ -1059,7 +1060,7 @@ mcpCmd
 
 const webhookCmd = program
   .command('webhook')
-  .description('Manage webhook integrations for team notifications');
+  .description('Manage webhook integrations (JSON, Feishu, WeCom)');
 
 webhookCmd
   .command('list')
@@ -1114,7 +1115,7 @@ const modelsCmd = program
 
 modelsCmd
   .command('list [profile]')
-  .description('Show team and personal model profiles, or one profile, and the agents using them')
+  .description('Show saved and local model profiles, or one profile, and the agents using them')
   .action((profile: string | undefined) => runModelsCommand((m) => m.modelsList(profile)));
 
 modelsCmd
@@ -1212,13 +1213,13 @@ program
 // ─── Session subcommands ──────────────────────────────────
 const sessionCmd = program
   .command('session')
-  .description('Session recording, cross-platform migration, and team sync');
+  .description('Session recording, cross-tool migration, and sync');
 
 sessionCmd
   .command('save')
   .description('Record a privacy-scrubbed summary of a coding session to a local monthly log')
   .option('--session-id <id>', 'Session to record (default: the agent\'s session, e.g. $CLAUDE_CODE_SESSION_ID, or the most recent)')
-  .option('--push', 'Also push the summary to the team repo (feeds `soloai digest`)')
+  .option('--push', 'Also save the summary to your personal store (feeds `soloai digest`)')
   .option('--force', 'Push even if the session is not flagged as valuable')
   .option('--include-prompt', 'Include the redacted first-prompt line in the pushed summary (default: off)')
   .option('--scope <scope>', 'Config scope for --push: user | workspace (default: auto-detect)')
@@ -1243,7 +1244,7 @@ if (shouldRegisterSessionFlowCommands()) {
 
 program
   .command('digest')
-  .description('Generate weekly team activity digest')
+  .description('Generate weekly personal activity digest')
   .option('--json', 'Print what an improvement starts from instead, as one JSON envelope: the failing score labels of the last 30 days, each with its subject and the commit its work started at, and each scorer\'s cohorts with the agreement of its model judge with hand labels. Never a judge\'s reasoning; a benchmark\'s labels are left out')
   .option('--scorer <name>', 'With --json, also print data.improvement for this scorer: failures, its failures a regression task can start from (a recorded start commit this checkout has, and no task of --suite on the team repo\'s default branch or on an open --proposal names its subject), each subject once, newest first; covered, the tasks that name its other failures; refused, each failure no task can start from, with why: tracked_changes, not_recorded or not_in_checkout; and hasProposal, whether --proposal is open: origin has it, and its default branch neither merged it nor has each regression task it adds. The workflow\'s if decides from these whether it runs')
   .option('--suite <dir>', 'With --scorer, the suite whose tasks cover a failure', 'benchmarks/regressions')
@@ -1406,7 +1407,7 @@ program
 
 program
   .command('contribute')
-  .description('Contribute session knowledge to team repo; projects list shows the default destination and allowed namespaces')
+  .description('Save session knowledge and learnings to your personal store')
   .option('--file <path>', 'Path to the contribution document')
   .option('--title <title>', 'Title for the contribution document')
   .option('--namespace <ns>', 'Write to an active learnings namespace, or to the shared root with "" (default: the only active namespace, or the shared root when none or several are active)')
@@ -1422,7 +1423,7 @@ program
 
 const recallCmd = program
   .command('recall [query...]')
-  .description('Search team learnings knowledge base')
+  .description('Search personal learnings knowledge base')
   .option('--depth <level>', 'Recall depth: route (entry-points only) | context (module-level, default) | lookup (full graph traversal)', 'context')
   .option('--check', 'Relevance precheck only: print RELEVANT/NOT_RELEVANT + top score; no file reads, no upvote')
   .addOption(new Option('--caller <name>', 'Internal, set by the soloai-recall subagent to mark its own runs; do not pass it yourself').hideHelp())
@@ -1476,9 +1477,9 @@ program
 const importCommand = program
   .command('import')
   .option('--dir <path>', 'Extract code knowledge from a local directory (same as --from-repo but no clone)')
-  .option('--from-tools', 'Import the rule files in the rules directory of every AI coding tool on this machine (~/.claude/rules, ~/.cursor/rules, ~/.codebuddy/rules, ...): the AI classifies each as a rule, doc or learning, and the accepted ones are pushed to the team repo\'s rules/, docs/ or learnings/')
+  .option('--from-tools', 'Import rule files from every installed AI coding tool on this machine into your personal store\'s rules/, docs/, or learnings/')
   .addOption(new Option('--from-claude', 'Alias of --from-tools').hideHelp())
-  .option('--from-mr <url...>', 'Extract learning from one or more merged MRs/PRs and trigger incremental teamwiki update')
+  .option('--from-mr <url...>', 'Extract learnings from one or more merged MRs/PRs and trigger incremental wiki update')
   .option('--no-discussions', 'Leave the MR\'s review threads out of the extraction (with --from-mr)')
   .addOption(new Option('--resume', 'Replaced by soloai workflow resume <run>, which the import prints when it starts').hideHelp())
   .option('--all', 'Accept all suggestions without interactive confirmation; needed where no person answers, such as inside a workflow step')
@@ -1701,12 +1702,12 @@ importCommand
 
 const codebaseCommand = program
   .command('codebase')
-  .description('Inspect and maintain the teamwiki that `soloai import` writes')
+  .description('Inspect and maintain the codebase wiki generated by `soloai import`')
   .addOption(new Option('--project <name>', 'Codebase slug under teamwiki/evidence/code/, required for --deep-enrich').hideHelp())
   .addOption(new Option('--upgrade-wiki', 'Migrate docs/team-codebase/ to teamwiki/ graph format').hideHelp())
-  .option('--lint', 'Run global consistency lint over the teamwiki knowledge graph, and count the member\'s resource relations (resources, relations, without a relation, unresolved)')
-  .option('--reconcile', 'Reconcile product and code knowledge in teamwiki')
-  .option('--deep-enrich', 'Generate deep knowledge docs from extracted evidence. In the team repo it starts the default workflow soloai-codebase-deep-enrich on the driver workflows.driver names, else local, which publishes the docs; an --output teamwiki is written by this process')
+  .option('--lint', 'Run global consistency lint over the codebase wiki knowledge graph')
+  .option('--reconcile', 'Reconcile product and code knowledge in the codebase wiki')
+  .option('--deep-enrich', 'Generate deep knowledge docs from extracted evidence using soloai-codebase-deep-enrich')
   .addOption(new Option('--fix', 'Deprecated: teamwiki lint has no autofix; runs lint in report-only mode').hideHelp())
   .option('--status', 'Show knowledge-base git baseline (headSha / repoUrl / branch)')
   .addOption(new Option('--severity <level>', 'Minimum severity to report: high|medium|low|info').choices(['high', 'medium', 'low', 'info']).default('info').hideHelp())
@@ -1912,7 +1913,7 @@ codebaseCommand
 
 program
     .command('review [id]')
-    .description('Inspect and process .soloai/pending-review.jsonl items; --dry-run validates apply decisions and previews rejections without writing documents or removing pending items. With --branch <name>, run read-only health checks on a team repo branch instead')
+    .description('Inspect and process .soloai/pending-review.jsonl items; --dry-run previews decisions without writing files')
     .option('--apply', 'Apply the change for the given id (only for codebase-section)')
     .option('--reject', 'Reject the given id without applying')
     .option('--reason <msg>', 'Reason for reject')
@@ -1957,7 +1958,7 @@ program
 
 const maintenanceCmd = recallCmd
   .command('maintenance')
-  .description('Automatic maintenance of team knowledge base')
+  .description('Automatic maintenance of personal knowledge base')
   .option('--prune', 'Remove low-confidence learnings')
   .option('--threshold <n>', 'Confidence threshold for pruning (default 0.15)', (value) => {
     const threshold = value.trim() === '' ? NaN : Number(value);

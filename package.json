@@ -1,6 +1,6 @@
 {
   "name": "soloai-cli",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "SoloAI — Personal-first AI coding harness, knowledge base & workflow CLI with TeamAI compatibility",
   "type": "module",
   "author": "killingwolver@gmail.com",

@@ -64,7 +64,7 @@ export async function mcpList(_options: GlobalOptions): Promise<void> {
   }
 
   if (servers.length === 0) {
-    log.info('No team MCP servers reach this directory (mcp/mcp.yaml, the active mcp/<ns>/mcp.yaml files and the MCP.yaml folders define none)');
+    log.info('No MCP servers reach this directory (mcp/mcp.yaml, active mcp/<ns>/mcp.yaml files and MCP.yaml folders define none)');
     await reportMissingSecrets(localConfig, teamEnv);
 
     return;

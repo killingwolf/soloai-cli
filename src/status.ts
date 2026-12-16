@@ -375,7 +375,7 @@ export async function list(type: string | undefined, options: ListOptions): Prom
 
   if (options.json) {
     if (source === 'local' || options.agent) {
-      log.error('--json lists the team repo\'s resources; leave out --source local and --agent.');
+      log.error('--json lists the personal store\'s resources; leave out --source local and --agent.');
       process.exitCode = 1;
 
       return;

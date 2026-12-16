@@ -559,7 +559,7 @@ export async function envAdd(
 
   const action = isUpdate ? 'Updated' : 'Added';
   log.success(`${action} env variable${where}: ${key}=${value}${duplicatesNote}`);
-  log.info('Run `soloai push` to sync to team repo.');
+  log.info('Run `soloai push` to save to your personal store.');
 }
 
 /**
@@ -616,7 +616,7 @@ async function declareSecret(
 
   await writeSecretsFile(target.filePath, secrets);
   log.success(`${isUpdate ? 'Updated' : 'Declared'} secret${target.where}: ${key}${removedToo}`);
-  log.info('Run `soloai push` to sync to team repo.');
+  log.info('Run `soloai push` to save to your personal store.');
 }
 
 /**
@@ -679,7 +679,7 @@ export async function envRemove(
   await envHandler.writeEnvYaml(envYamlPath, envConfig);
 
   log.success(`Removed env variable${where}: ${key}`);
-  log.info('Run `soloai push` to sync to team repo.');
+  log.info('Run `soloai push` to save to your personal store.');
 }
 
 /**
@@ -711,7 +711,7 @@ async function removeSecret(
 
   await writeSecretsFile(file.filePath, secrets);
   log.success(`Removed secret${file.where}: ${key}${removedToo}`);
-  log.info('Run `soloai push` to sync to team repo.');
+  log.info('Run `soloai push` to save to your personal store.');
 
   return 'removed';
 }

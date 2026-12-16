@@ -39,7 +39,7 @@ export function registerPackagesCommand(
   const packagesCmd = addInstallOptions(
     program
       .command('packages [target]')
-      .description('Install team npm packages and Claude plugins declared in soloai.yaml'),
+      .description('Install npm packages and Claude plugins declared in soloai.yaml'),
   ).action(async (target: string | undefined, _opts, command: Command) => {
     // Default action: install (equivalent to `soloai packages install`).
     await invoke(target, command);
@@ -48,7 +48,7 @@ export function registerPackagesCommand(
   addInstallOptions(
     packagesCmd
       .command('install [target]')
-      .description('Install team npm packages and Claude plugins declared in soloai.yaml'),
+      .description('Install npm packages and Claude plugins declared in soloai.yaml'),
   ).action(async (target: string | undefined, _opts, command: Command) => {
     await invoke(target, command);
   });

@@ -2,6 +2,14 @@
 
 All notable changes to `soloai-cli` will be documented in this file.
 
+## [0.1.1] - 2026-12-16
+
+### Changed
+- Rewrote CLI `--help` command/subcommand descriptions, option help text, and common runtime messages to personal-first SoloAI phrasing (keeping `team` wording only for read-only company TeamAI compatibility commands: `soloai team`, `soloai conflicts`, and `soloai pull`).
+- Hid legacy namespace commands (`roles`, `projects`) from top-level `soloai --help` while preserving backward-compatible invocation.
+- Added `--ref <ref>` as the primary option on `soloai pull` (keeping `--team-ref` as a compatible alias).
+- Configured pure npm OIDC Trusted Publishing in `.github/workflows/release.yml`.
+
 ## [0.1.0] - 2026-12-15
 
 Initial open-source release of **SoloAI CLI** (`soloai-cli` / `soloai`).

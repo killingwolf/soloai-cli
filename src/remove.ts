@@ -268,7 +268,7 @@ async function removeCore(
   }
 
   console.log('');
-  console.log('From: team repo + all local AI tool directories');
+  console.log('From: personal store + all local AI tool directories');
   console.log('');
 
   if (options.dryRun) {
