@@ -2,6 +2,17 @@
 
 All notable changes to `soloai-cli` will be documented in this file.
 
+## [0.1.2] - 2026-12-21
+
+### Fixed
+- **Agents**: automatically remove previously delivered agent copies on the next `soloai pull` when an agent is deleted from the store.
+- **Rules**: cleanly remove SoloAI-created `rules/` directories once their last rule is removed, while preserving user-created directories.
+- **Maintenance security**: enforce strict repository boundary containment on `quality-update`, `draft-context`, and `write-draft` paths.
+- **Scorers**: release and safely reclaim abandoned pass start keys using a serialized file lock when a scoring driver fails or exits unexpectedly.
+- **Workflows**: preserve the latest usage-limit reset timestamp across parallel workflow steps.
+- **Init**: avoid seeding empty tool directories for known agents that `pull` does not deliver to in the active scope.
+- **Lint & Tests**: ported upstream `oxlint-plugin-soloai` rule fixes and Windows/clock test stability improvements.
+
 ## [0.1.1] - 2026-12-16
 
 ### Changed

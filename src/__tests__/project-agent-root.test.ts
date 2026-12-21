@@ -115,6 +115,12 @@ describe('seedProjectAgentRoot', () => {
     expect(fs.readdirSync(projectRoot).filter((name) => name.startsWith('.'))).toEqual(['.soloai']);
   });
 
+  it('does not create the root of a known agent pull does not deliver to', async () => {
+    const projectRoot = writeProjectConfig({});
+    await seedProjectAgentRoot('gemini', projectRoot);
+    expect(dotEntries(projectRoot)).toEqual(['.soloai']);
+  });
+
   it('is idempotent when the agent root already exists', async () => {
     const projectRoot = writeProjectConfig({});
     fs.mkdirSync(path.join(projectRoot, '.claude'));
@@ -149,6 +155,26 @@ describe('createProjectToolRoots', () => {
     await createProjectToolRoots({ cwd: projectRoot });
 
     expect(dotEntries(projectRoot)).toEqual(['.claude', '.codex', '.soloai']);
+  });
+
+  // gemini and windsurf are known for `soloai skill list`, but pull writes to neither unless soloai.yaml gives it toolPaths.
+  it('creates no root for a known agent pull does not deliver to', async () => {
+    const projectRoot = writeProjectConfig({ enabledAgents: ['claude', 'gemini', 'windsurf'] });
+
+    await createProjectToolRoots({ cwd: projectRoot });
+
+    expect(dotEntries(projectRoot)).toEqual(['.claude', '.soloai']);
+  });
+
+  it('creates the root of a known agent once soloai.yaml gives it toolPaths', async () => {
+    const projectRoot = writeProjectConfig({
+      enabledAgents: ['gemini'],
+      teamYaml: ['team: t', 'repo: https://example.com/team.git', 'toolPaths:', '  gemini:', '    skills: .gemini/skills'].join('\n'),
+    });
+
+    await createProjectToolRoots({ cwd: projectRoot });
+
+    expect(dotEntries(projectRoot)).toEqual(['.gemini', '.soloai']);
   });
 
   // An instance with a command of its own keeps its project paths in its home, which the install gate then reads.
