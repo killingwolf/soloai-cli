@@ -1,0 +1,183 @@
+{
+  "version": 1,
+  "upstreamRepo": "Tencent/teamai-cli",
+  "targetRepo": "killingwolf/soloai-cli",
+  "lastSyncedCommit": "9439bc2",
+  "lastReportedCommit": "9439bc2",
+  "lastApprovedAt": "2026-12-21T01:40:00Z",
+  "lastRollupAt": "2026-12-21T01:40:00Z",
+  "lastRunAt": "2026-12-21T01:40:00Z",
+  "pendingCommits": [],
+  "pendingIssues": [
+    {
+      "id": "I1",
+      "number": 2618,
+      "priority": "P0",
+      "category": "bug",
+      "title": "[bug] Windows hooks still run through bash -lc after #2317",
+      "firstSeen": "2026-12-21",
+      "status": "reported"
+    },
+    {
+      "id": "I2",
+      "number": 2595,
+      "priority": "P0",
+      "category": "bug",
+      "title": "[bug] pull deletes a member's edited MCP server when the team drops it (PR #2596 open)",
+      "firstSeen": "2026-12-21",
+      "status": "reported"
+    },
+    {
+      "id": "I3",
+      "number": 2579,
+      "priority": "P0",
+      "category": "bug",
+      "title": "[bug] uninstall deletes user's own .claude/agents after removing last agent copy",
+      "firstSeen": "2026-12-21",
+      "status": "reported"
+    },
+    {
+      "id": "I4",
+      "number": 2598,
+      "priority": "P1",
+      "category": "bug",
+      "title": "[bug] pull leaves empty hooks object in .claude/settings.local.json after last hook removed",
+      "firstSeen": "2026-12-21",
+      "status": "reported"
+    },
+    {
+      "id": "I5",
+      "number": 2585,
+      "priority": "P1",
+      "category": "bug",
+      "title": "[bug] repeated ** segments make recall path-glob matching exponential",
+      "firstSeen": "2026-12-21",
+      "status": "reported"
+    },
+    {
+      "id": "I6",
+      "number": 2606,
+      "priority": "P1",
+      "category": "bug",
+      "title": "[bug] Codex session migration splits parallel tool results into empty turns",
+      "firstSeen": "2026-12-21",
+      "status": "reported"
+    },
+    {
+      "id": "I7",
+      "number": 2604,
+      "priority": "P1",
+      "category": "bug",
+      "title": "[bug] OpenCode loses MCP request timeout and fails to list slow tools",
+      "firstSeen": "2026-12-21",
+      "status": "reported"
+    },
+    {
+      "id": "I8",
+      "number": 2565,
+      "priority": "P1",
+      "category": "bug",
+      "title": "[bug] pull falsely warns on symlinked skills managed by external tools",
+      "firstSeen": "2026-12-21",
+      "status": "reported"
+    },
+    {
+      "id": "I9",
+      "number": 2153,
+      "priority": "P1",
+      "category": "bug",
+      "title": "models configure can change the default when adding protocol support",
+      "firstSeen": "2026-12-21",
+      "status": "reported"
+    },
+    {
+      "id": "I10",
+      "number": 2356,
+      "priority": "P2",
+      "category": "enhancement",
+      "title": "feat(digest,dashboard): split attended and unattended session success rates in trends (PR #2594 open)",
+      "firstSeen": "2026-12-21",
+      "status": "reported"
+    }
+  ],
+  "pendingPrs": [
+    {
+      "id": "P1",
+      "number": 2596,
+      "title": "fix(mcp): keep a server the member changed when the team drops it",
+      "firstSeen": "2026-12-21",
+      "status": "watching"
+    },
+    {
+      "id": "P2",
+      "number": 2547,
+      "title": "fix(cursor): resolve hooks in the session workspace",
+      "firstSeen": "2026-12-21",
+      "status": "watching"
+    },
+    {
+      "id": "P3",
+      "number": 2587,
+      "title": "fix(uninstall): keep source caches needed by remaining projects",
+      "firstSeen": "2026-12-21",
+      "status": "watching"
+    },
+    {
+      "id": "P4",
+      "number": 2614,
+      "title": "fix(codebuddy): read workflow answers from JSON event arrays",
+      "firstSeen": "2026-12-21",
+      "status": "watching"
+    },
+    {
+      "id": "P5",
+      "number": 2594,
+      "title": "feat(digest): split attended and unattended session trends",
+      "firstSeen": "2026-12-21",
+      "status": "watching"
+    }
+  ],
+  "seenIssueNumbers": [
+    2618,
+    2478,
+    2606,
+    2604,
+    2603,
+    2579,
+    2598,
+    2595,
+    2356,
+    2032,
+    1853,
+    2186,
+    2583,
+    2585,
+    2153,
+    2270,
+    2269,
+    2530,
+    2572,
+    2571,
+    877,
+    2567,
+    2565
+  ],
+  "seenPrNumbers": [
+    2547,
+    2528,
+    2594,
+    2587,
+    2588,
+    2589,
+    2591,
+    2593,
+    2592,
+    2590,
+    2596,
+    2523,
+    2615,
+    2614,
+    2613
+  ],
+  "archivedItems": []
+}
