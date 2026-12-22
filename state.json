@@ -6,7 +6,7 @@
   "lastReportedCommit": "9439bc2",
   "lastApprovedAt": "2026-12-21T01:40:00Z",
   "lastRollupAt": "2026-12-21T01:40:00Z",
-  "lastRunAt": "2026-12-21T01:40:00Z",
+  "lastRunAt": "2026-12-22T01:16:00Z",
   "pendingCommits": [],
   "pendingIssues": [
     {
@@ -98,6 +98,15 @@
       "title": "feat(digest,dashboard): split attended and unattended session success rates in trends (PR #2594 open)",
       "firstSeen": "2026-12-21",
       "status": "reported"
+    },
+    {
+      "id": "I11",
+      "number": 2626,
+      "priority": "P1",
+      "category": "bug",
+      "title": "[bug] session migrate offers destinations it always refuses (PR #2627 open)",
+      "firstSeen": "2026-12-22",
+      "status": "reported"
     }
   ],
   "pendingPrs": [
@@ -135,6 +144,27 @@
       "title": "feat(digest): split attended and unattended session trends",
       "firstSeen": "2026-12-21",
       "status": "watching"
+    },
+    {
+      "id": "P6",
+      "number": 2628,
+      "title": "fix(mcp): enforce allowedHosts and allowedCommands after placeholder expansion",
+      "firstSeen": "2026-12-22",
+      "status": "watching"
+    },
+    {
+      "id": "P7",
+      "number": 2624,
+      "title": "fix(hooks): defer Claude login shell on Windows",
+      "firstSeen": "2026-12-22",
+      "status": "watching"
+    },
+    {
+      "id": "P8",
+      "number": 2625,
+      "title": "fix(hooks): remove empty untracked Claude settings",
+      "firstSeen": "2026-12-22",
+      "status": "watching"
     }
   ],
   "seenIssueNumbers": [
@@ -160,7 +190,8 @@
     2571,
     877,
     2567,
-    2565
+    2565,
+    2626
   ],
   "seenPrNumbers": [
     2547,
@@ -177,7 +208,38 @@
     2523,
     2615,
     2614,
-    2613
+    2613,
+    2625,
+    2630,
+    2629,
+    2628,
+    2505,
+    2627,
+    2624,
+    2608,
+    2607,
+    2306,
+    2605,
+    2586,
+    2574,
+    2623,
+    2622,
+    2621,
+    2620,
+    2619,
+    2612,
+    2610,
+    2609,
+    2617,
+    2566,
+    2568,
+    2522,
+    2525,
+    2548,
+    2405,
+    2404,
+    2274,
+    2275
   ],
   "archivedItems": []
 }
