@@ -180,12 +180,14 @@ interface RemovalPlan {
   agentDirs: string[];
   /**
    * In self mode, the rules and agents directories of the tools this removes, which init makes before anything is in
-   * them; otherwise their rules directories a pull made (`createdRuleDirs`), which a pull that removed the team's last
-   * rule leaves with no rule file to walk up from. Each goes once empty.
+   * them; otherwise their rules and agents directories a pull made (`createdRuleDirs`, `createdAgentDirs`), which a
+   * pull that removed the last rule or agent leaves with no file to walk up from. Each goes once empty.
    */
   seededDirs: string[];
   /** Rules directories the member made, as the delivery records say (`createdRuleDirs`): each stays once empty. */
   membersRuleDirs: string[];
+  /** Agents directories the member made, as the delivery records say (`createdAgentDirs`): each stays once empty (#2579). */
+  membersAgentDirs: string[];
   /** The folders the tool instances this removes take soloai's resources in, from their resolved paths, up to the instance's home: each goes once empty. */
   instanceFolders: string[];
   /** The rules globs soloai owns in OpenCode's opencode.json `instructions`, per file (#946). */
@@ -1618,6 +1620,11 @@ async function buildRemovalPlan(
   const madeRuleDirs = checkoutRecords.flatMap((record) => record.createdRuleDirs ?? []);
   const pullMade = (dir: string): boolean => madeRuleDirs.some((made) => isWithin(dir, made));
   const tracksMadeDirs = !isSelfMode(localConfig) && checkoutRecords.some((record) => record.createdRuleDirs !== undefined);
+  // And the agents directories they made (#2571, #2579): a pull that removed the last agent leaves one with no agent
+  // file to walk up from, while an agents directory the member made stays even once uninstall empties it.
+  const madeAgentDirs = checkoutRecords.flatMap((record) => record.createdAgentDirs ?? []);
+  const pullMadeAgents = (dir: string): boolean => madeAgentDirs.some((made) => isWithin(dir, made));
+  const tracksMadeAgentDirs = !isSelfMode(localConfig) && checkoutRecords.some((record) => record.createdAgentDirs !== undefined);
 
   const plan: RemovalPlan = {
     sharedRetentionOnly: false,
@@ -1649,8 +1656,9 @@ async function buildRemovalPlan(
     agentDirs: [...new Set([...agentDirsByTool.values()].flat())],
     seededDirs: [...new Set(toolsToMerge.flatMap((tool) => isSelfMode(localConfig)
       ? [...rulesDirsByTool.get(tool) ?? [], ...agentDirsByTool.get(tool) ?? []]
-      : (rulesDirsByTool.get(tool) ?? []).filter(pullMade)))],
+      : [...(rulesDirsByTool.get(tool) ?? []).filter(pullMade), ...(agentDirsByTool.get(tool) ?? []).filter(pullMadeAgents)]))],
     membersRuleDirs: tracksMadeDirs ? [...new Set([...rulesDirsByTool.values()].flat())].filter((dir) => !pullMade(dir)) : [],
+    membersAgentDirs: tracksMadeAgentDirs ? [...new Set([...agentDirsByTool.values()].flat())].filter((dir) => !pullMadeAgents(dir)) : [],
     instanceFolders: instanceFoldersOf(toolsToMerge, toolPaths, baseDir),
     opencodeOwnedGlobs: [],
     agentFiles: [],
@@ -3635,7 +3643,14 @@ function instanceFoldersOf(tools: readonly string[], toolPaths: ReturnType<typeo
  * folder up to the tool's rules directory; never a directory outside one, so a tool's own root stays.
  */
 function emptiedDirs(plan: RemovalPlan): string[] {
-  const dirs = new Set([...plan.skillDirs.map(({ dir }) => path.dirname(dir)), ...plan.agentFiles.map((file) => path.dirname(file)), ...plan.seededDirs, ...plan.instanceFolders]);
+  const dirs = new Set([...plan.skillDirs.map(({ dir }) => path.dirname(dir)), ...plan.seededDirs, ...plan.instanceFolders]);
+
+  for (const file of plan.agentFiles) {
+    const dir = path.dirname(file);
+
+    if (!plan.membersAgentDirs.includes(dir)) dirs.add(dir);
+  }
+
   const ownedRuleFiles = plan.claudeMdFiles.flatMap(({ path: file, owned }) => (owned ? [file] : []));
 
   for (const file of [...plan.ruleFiles, ...ownedRuleFiles]) {

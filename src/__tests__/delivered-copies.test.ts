@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { execFileSync } from 'node:child_process';
-import { classifyCopy, contentHash, openLedger, removeDelivered, describeKeptDir, isRecordedFromTeamSkill, judgeRemoval, keepsTrackedCopy, ownsSkillDir, type DeliveredFile } from '../resources/delivered-copies.js';
+import { classifyCopy, contentHash, ensureAgentDir, openLedger, removeDelivered, describeKeptDir, isRecordedFromTeamSkill, judgeRemoval, keepsTrackedCopy, ownsSkillDir, type DeliveredFile } from '../resources/delivered-copies.js';
 import { skillOrigin } from '../resources/skills.js';
 import { commitTeamRepo } from './helpers/team-repo-history.js';
 
@@ -157,7 +157,20 @@ describe('judgeRemoval', () => {
     fs.writeFileSync(target, 'team v1');
     fs.symlinkSync(target, copy);
     expect(await judgeRemoval({}, copy, origin())).toBe('notSoloais');
-    expect(await judgeRemoval({ [copy]: sha('team v1') }, copy, origin())).toBe('edited');
+    expect(await judgeRemoval({ [copy]: sha('team v1') }, copy, origin())).toBe('notSoloais');
+    expect(await judgeRemoval({}, copy, origin(), { [copy]: sha('team v1') })).toBe('notSoloais');
+  });
+
+  it('judges a link that replaced a recorded skill directory as not soloai\'s (#2565)', async () => {
+    const skill = path.join(root, 'skills', 'greet');
+    const library = path.join(root, 'other-manager', 'library', 'skills', 'greet');
+    fs.mkdirSync(library, { recursive: true });
+    fs.writeFileSync(path.join(library, 'SKILL.md'), 'other manager');
+    fs.mkdirSync(path.dirname(skill), { recursive: true });
+    fs.symlinkSync(library, skill, process.platform === 'win32' ? 'junction' : 'dir');
+    const record = { [path.join(skill, 'SKILL.md')]: sha('team v1') };
+
+    expect(await judgeRemoval(record, skill, origin())).toBe('notSoloais');
   });
 
   it('keeps a recorded skill directory as an edit when the member replaced a file in it with a link to the same bytes', async () => {
@@ -295,5 +308,26 @@ describe('removeDelivered', () => {
     const ledger = openLedger({ [dest]: 'old-hash' });
     await removeDelivered(ledger, dest);
     expect(ledger.hashes).toEqual({});
+  });
+
+  it('prunes an empty agents directory pull created, while keeping one the member created (#2575)', async () => {
+    const madeAgents = path.join(root, 'made', '.claude', 'agents');
+    const memberAgents = path.join(root, 'member', '.claude', 'agents');
+    fs.mkdirSync(memberAgents, { recursive: true });
+    const ledger = openLedger({});
+
+    await ensureAgentDir(ledger, madeAgents);
+    await ensureAgentDir(ledger, memberAgents);
+    const madeCopy = path.join(madeAgents, 'reviewer.md');
+    const memberCopy = path.join(memberAgents, 'reviewer.md');
+    fs.writeFileSync(madeCopy, 'a');
+    fs.writeFileSync(memberCopy, 'b');
+
+    await removeDelivered(ledger, madeCopy, { agent: true });
+    await removeDelivered(ledger, memberCopy, { agent: true });
+
+    expect(fs.existsSync(madeAgents)).toBe(false);
+    expect(fs.existsSync(path.dirname(madeAgents))).toBe(true);
+    expect(fs.existsSync(memberAgents)).toBe(true);
   });
 });

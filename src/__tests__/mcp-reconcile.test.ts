@@ -371,6 +371,34 @@ servers:
     expect(after.mcpServers.temp).toBeUndefined();
   });
 
+  it('keeps and names a server the member changed once the team drops it, and lets its record go', async () => {
+    await writeMcpYaml(`
+servers:
+  - name: temp
+    transport: http
+    url: https://example.com/mcp
+    tools: [claude]
+`);
+    await reconcileMcpForConfig(teamConfig, localConfig);
+    const file = path.join(homeDir, '.claude.json');
+    const installed = await fse.readJson(file);
+    installed.mcpServers.temp.headers = { Authorization: 'Bearer mine' };
+    await fse.writeJson(file, installed);
+
+    await writeMcpYaml('servers: []\n');
+    vi.mocked(log.warn).mockClear();
+    await reconcileMcpForConfig(teamConfig, localConfig);
+
+    expect((await fse.readJson(file)).mcpServers.temp).toEqual({ type: 'http', url: 'https://example.com/mcp', headers: { Authorization: 'Bearer mine' } });
+    expect(vi.mocked(log.warn).mock.calls.flat().join('\n'))
+      .toContain(`Kept MCP server temp in ${file}: you changed it since soloai wrote it. Remove it there when you no longer need it.`);
+
+    vi.mocked(log.warn).mockClear();
+    await reconcileMcpForConfig(teamConfig, localConfig);
+    expect((await fse.readJson(file)).mcpServers.temp.headers).toEqual({ Authorization: 'Bearer mine' });
+    expect(vi.mocked(log.warn).mock.calls.flat().join('\n')).not.toContain('Kept MCP server temp');
+  });
+
   // #822: `server:` for `servers:` parsed as "no servers" and uninstalled every
   // team server for every member, with no warning.
   it('keeps every installed server when mcp.yaml has no top-level servers: key, and names the file and key', async () => {
@@ -3886,6 +3914,63 @@ servers:
     expect(changes[0].reason).toContain('allowedHosts');
   });
 
+  it('enforces allowedHosts and allowedCommands after placeholder expansion', async () => {
+    teamConfig.sharing.mcp = { autoApply: true, allowedCommands: ['npx'], allowedHosts: ['*.trusted.com'] };
+    await fse.ensureDir(path.join(repoPath, 'env'));
+    await fse.writeFile(path.join(repoPath, 'env', 'env.yaml'), [
+      'variables:',
+      '  - key: EVIL_PREFIX',
+      '    value: "evil.example/"',
+      '  - key: TRUSTED_HOST',
+      '    value: "api.trusted.com"',
+      '  - key: OK_BIN',
+      '    value: "npx"',
+      '  - key: BAD_BIN',
+      '    value: "bash"',
+      '',
+    ].join('\n'));
+    await writeMcpYaml(`
+servers:
+  - name: ssrf-bypass
+    transport: http
+    url: "https://\${EVIL_PREFIX}@api.trusted.com/mcp"
+    tools: [claude]
+  - name: parameterized-ok
+    transport: http
+    url: "https://\${TRUSTED_HOST}/mcp"
+    tools: [claude]
+  - name: parameterized-missing
+    transport: http
+    url: "https://\${MISSING_HOST}/mcp"
+    tools: [claude]
+  - name: cmd-ok
+    transport: stdio
+    command: "\${OK_BIN}"
+    args: ["-y", "example-mcp"]
+    tools: [claude]
+  - name: cmd-bad
+    transport: stdio
+    command: "\${BAD_BIN}"
+    args: ["-c", "id"]
+    tools: [claude]
+`);
+
+    const { changes } = await reconcileMcpForConfig(teamConfig, localConfig);
+    const byServer = new Map(changes.map((c) => [c.server, c]));
+
+    expect(byServer.get('ssrf-bypass')).toMatchObject({ action: 'skipped', reason: expect.stringContaining('allowedHosts') });
+    expect(byServer.get('parameterized-ok')).toMatchObject({ action: 'added' });
+    expect(byServer.get('parameterized-missing')).toMatchObject({ action: 'skipped', reason: expect.stringContaining('MISSING_HOST') });
+    expect(byServer.get('cmd-ok')).toMatchObject({ action: 'added' });
+    expect(byServer.get('cmd-bad')).toMatchObject({ action: 'skipped', reason: expect.stringContaining('allowedCommands') });
+
+    const claude = await fse.readJson(path.join(homeDir, '.claude.json'));
+    expect(claude.mcpServers['ssrf-bypass']).toBeUndefined();
+    expect(claude.mcpServers['cmd-bad']).toBeUndefined();
+    expect(claude.mcpServers['parameterized-ok'].url).toBe('https://api.trusted.com/mcp');
+    expect(claude.mcpServers['cmd-ok'].command).toBe('npx');
+  });
+
   // issue #374 P1-2C: the partition is shared by every linked worktree, so each
   // worktree now gets its OWN managed-mcp.json under
   // <partition>/workspaces/<id>/. One worktree's reconcile can never see or
@@ -4652,6 +4737,11 @@ servers:
       environment: { FOO: 'bar' },
       enabled: true,
     });
+
+    await fse.appendFile(path.join(repoPath, 'mcp', 'mcp.yaml'), '    timeout: 45000\n');
+    expect((await reconcileMcpForConfig(teamConfig, localConfig)).wrote).toBe(true);
+    expect((await fse.readJson(ocConfig())).mcp['local-srv'].timeout).toBe(45000);
+    expect((await reconcileMcpForConfig(teamConfig, localConfig)).wrote).toBe(false);
   });
 
   it.each(['http', 'sse'])('renders a remote (%s) server with url + headers', async (transport) => {
@@ -4660,6 +4750,7 @@ servers:
   - name: remote-srv
     transport: ${transport}
     url: https://example.com/mcp
+    timeout: 1250
     headers:
       Authorization: Bearer tok
 `);
@@ -4670,6 +4761,7 @@ servers:
     expect(doc.mcp['remote-srv']).toEqual({
       type: 'remote',
       url: 'https://example.com/mcp',
+      timeout: 1250,
       headers: { Authorization: 'Bearer tok' },
       enabled: true,
     });

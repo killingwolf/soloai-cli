@@ -131,6 +131,25 @@ describe('models commands', () => {
     expect((await loadLocalProfiles()).profiles[0]).toEqual({ ...profile, name: 'Renamed', base_url: 'https://other.example.test' });
   });
 
+  it('keeps the original default when a protocol is added to the first model', async () => {
+    await modelsAdd('mixed', { name: 'Mixed', protocol: 'anthropic', baseUrl: 'https://gateway.example.test', model: 'first,second', fromEnv: 'MY_MODEL_KEY' });
+    await modelsConfigure('local:mixed', { protocol: 'anthropic,openai-responses', model: 'third' });
+    const before = (await loadLocalProfiles()).profiles[0];
+    expect(before.model_groups).toEqual([
+      { protocols: ['anthropic'], models: ['first', 'second'] },
+      { protocols: ['anthropic', 'openai-responses'], models: ['third'] },
+    ]);
+
+    await modelsConfigure('local:mixed', { protocol: 'openai-responses', model: 'first' });
+    const after = (await loadLocalProfiles()).profiles[0];
+
+    expect(after.model_groups).toEqual([
+      { protocols: ['anthropic', 'openai-responses'], models: ['first', 'third'] },
+      { protocols: ['anthropic'], models: ['second'] },
+    ]);
+    expect(after.model_groups[0].models[0]).toBe('first');
+  });
+
   it('leaves models.yaml unchanged when an edit is invalid or no key is configured', async () => {
     await addMine();
     const file = path.join(home, '.soloai', 'models', 'models.yaml');

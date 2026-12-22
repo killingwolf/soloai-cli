@@ -2192,6 +2192,54 @@ console.error('Could not remove podman image soloai-warm:fedcba9876543210: podma
   });
 
   it.each([
+    { label: 'keeps the member\'s own .claude/agents when pull did not create it (#2579)', createdAgentDirs: [] as string[], expectDirExists: true },
+    { label: 'removes .claude/agents when pull created it (#2575)', createdAgentDirs: ['.claude/agents'], expectDirExists: false },
+  ])('$label', async ({ createdAgentDirs, expectDirExists }) => {
+    const { homeDir, repoPath } = await setupFixture(tmpDir);
+    const projectRoot = path.join(tmpDir, 'agents-ownership-proj');
+    const dataHome = path.join(tmpDir, 'agents-ownership-data');
+    vi.stubEnv('HOME', homeDir);
+    vi.stubEnv('SHELL', '/bin/zsh');
+    const agentsDir = path.join(projectRoot, '.claude', 'agents');
+    await fse.ensureDir(agentsDir);
+    await fse.ensureDir(dataHome);
+
+    const localConfig = makeLocalConfig(homeDir, repoPath, {
+      scope: 'project',
+      projectRoot,
+      dataHome,
+    });
+    const delivered: Record<string, string> = {};
+    await fse.outputFile(path.join(repoPath, 'agents', 'reviewer.md'), '---\nname: reviewer\n---\nReview\n');
+    const copy = path.join(agentsDir, 'reviewer.md');
+    await fse.writeFile(copy, '---\nname: reviewer\n---\nReview\n');
+    const { recordDelivered } = await import('../resources/delivered-copies.js');
+    await recordDelivered(delivered, copy);
+
+    await saveStateForScope({
+      ...await loadStateForScope(localConfig),
+      lastPullByWorkspace: {
+        [await checkoutKey(projectRoot)]: {
+          rev: 'r1',
+          targets: [],
+          delivered,
+          createdAgentDirs: createdAgentDirs.map((dir) => path.join(projectRoot, dir)),
+        },
+      },
+    }, localConfig);
+
+    mockAutoDetectInit.mockResolvedValue({
+      localConfig,
+      teamConfig: makeTeamConfig({ toolPaths: { claude: { skills: '.claude/skills', agents: '.claude/agents' } } }),
+    });
+
+    await uninstall({ force: true });
+
+    expect(await fse.pathExists(copy)).toBe(false);
+    expect(await fse.pathExists(agentsDir)).toBe(expectDirExists);
+  });
+
+  it.each([
     ['takes a side branch origin has nothing to add to', [], ''],
     ['keeps a side branch holding a publish that could not push, and names it', ['[soloai] learning: retry on 429'], '  soloai-learnings\n'],
   ])('%s, and takes its worktree in the data home out of the project repository in self mode', async (_name, unpushed, left) => {

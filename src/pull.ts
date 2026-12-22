@@ -46,7 +46,7 @@ import { placesOf, placesRecordOf, placesUnmoved, recordPlaces, type PlacesRecor
 import { flatStemsOfRemoved, ruleFileExtensionForTool, ruleFormatForTool, ruleStemsForTool } from './resources/rule-format.js';
 import { AGENT_FILE_EXTENSIONS } from './resources/agent-format.js';
 import {
-  blockingEntries, deliveredSkillFiles, describeMembersDirLeft, removeDelivered, holdsNonRegular, judgeCopy, judgeRemoval, keepsTrackedCopy, notSoloaisReason, openLedger, recordedUnder, reportKept,
+  blockingEntries, deliveredSkillFiles, describeKeptDir, removeDelivered, holdsNonRegular, judgeCopy, judgeRemoval, keepsTrackedCopy, notSoloaisReason, openLedger, recordedUnder, reportKept,
   type DeliveredHashes, type DeliveryLedger,
 } from './resources/delivered-copies.js';
 import { BUILTIN_SKILL_NAMES } from './cli-skill-names.js';
@@ -568,7 +568,7 @@ async function removeUndeliveredSkillCopy(
   }
 
   if (removal === 'notSoloais') {
-    warnOnce(`[${scopeLabel}] ${describeMembersDirLeft(dir, `skills/${name}`, 'pull')}`);
+    warnOnce(`[${scopeLabel}] ${await describeKeptDir(dir, `skills/${name}`, 'pull')}`);
 
     return false;
   }
@@ -851,7 +851,14 @@ async function cleanupTombstonedResources(
 
         if (ledger.previous?.[localPath] === undefined || !await pathExists(localPath)) continue;
 
-        if (await judgeRemoval(ledger.previous, localPath) !== 'remove') {
+        const removal = await judgeRemoval(ledger.previous, localPath);
+
+        if (removal === 'notSoloais') {
+          log.warn(`[${scopeLabel}] ${await describeKeptDir(localPath, `rules/${stem}`, 'pull')}`);
+          continue;
+        }
+
+        if (removal !== 'remove') {
           log.warn(`[${scopeLabel}] Kept ${localPath}: the team removed the rule it is a copy of, but you changed this copy. Delete it when you no longer need it.`);
           sayUnpinnedCopy(localPath);
           continue;
@@ -904,14 +911,14 @@ async function cleanupTombstonedResources(
           }
 
           if (removal === 'notSoloais') {
-            log.warn(`[${scopeLabel}] ${describeMembersDirLeft(localPath, type === 'rules' ? `rules/${name}.md` : `${type}/${name}`, 'pull')}`);
+            log.warn(`[${scopeLabel}] ${await describeKeptDir(localPath, type === 'rules' ? `rules/${name}.md` : `${type}/${name}`, 'pull')}`);
             continue;
           }
 
           if (await keepsTrackedCopy(localPath)) continue;
 
           if (type === 'skills' && !await mayDeleteSkillCopy(localConfig, localPath)) continue;
-          await removeDelivered(ledger, localPath);
+          await removeDelivered(ledger, localPath, type === 'agents' ? { agent: true } : undefined);
 
           if (type === 'agents' && tool === 'joycode') {
             await updateJoycodeAgentIndex({ kind: 'file', path: path.join(path.dirname(typeDir), 'agent.json'), owned: true, header: null, agentsDir: typeDir }, { kind: 'remove', file: path.basename(localPath) }, ledger);
@@ -1653,6 +1660,7 @@ function setAgentModels(record: CheckoutRecord, agentModels: AgentModelRecords):
 function setDelivered(record: CheckoutRecord, ledger: DeliveryLedger): void {
   record.delivered = ledger.hashes;
   record.createdRuleDirs = [...ledger.createdRuleDirs].sort();
+  record.createdAgentDirs = [...ledger.createdAgentDirs].sort();
 }
 
 /** The ledger a pull of that checkout starts from (see DeliveryLedger), carrying the pull's `recorder` when it has one. */
@@ -1666,7 +1674,7 @@ async function openCheckoutLedger(localConfig: LocalConfig, state?: State, recor
     .filter(([other]) => other !== storedKey)
     .map(([, other]) => other.delivered ?? {}));
 
-  const ledger = openLedger(record?.delivered, record?.agentModels, otherRecords, record?.createdRuleDirs);
+  const ledger = openLedger(record?.delivered, record?.agentModels, otherRecords, record?.createdRuleDirs, record?.createdAgentDirs);
 
   return recorder ? { ...ledger, recorder } : ledger;
 }
@@ -1680,7 +1688,7 @@ async function openCheckoutLedger(localConfig: LocalConfig, state?: State, recor
  */
 export async function editDeliveryRecord(localConfig: LocalConfig): Promise<{ ledger: DeliveryLedger; save: () => Promise<void> }> {
   const ledger = await openCheckoutLedger(localConfig);
-  const recorded = (): string => JSON.stringify([ledger.hashes, [...ledger.createdRuleDirs]]);
+  const recorded = (): string => JSON.stringify([ledger.hashes, [...ledger.createdRuleDirs], [...ledger.createdAgentDirs]]);
   const opened = recorded();
 
   return {
@@ -1869,6 +1877,8 @@ function awaitingFullSync(records: Record<string, CheckoutRecord>): Record<strin
     if (record.delivered) reset.delivered = record.delivered;
 
     if (record.createdRuleDirs) reset.createdRuleDirs = record.createdRuleDirs;
+
+    if (record.createdAgentDirs) reset.createdAgentDirs = record.createdAgentDirs;
 
     if (record.agentModels) reset.agentModels = record.agentModels;
 
