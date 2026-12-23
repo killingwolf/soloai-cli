@@ -3,11 +3,102 @@
   "upstreamRepo": "Tencent/teamai-cli",
   "targetRepo": "killingwolf/soloai-cli",
   "lastSyncedCommit": "9439bc2",
-  "lastReportedCommit": "9439bc2",
+  "lastReportedCommit": "cc7c37b",
   "lastApprovedAt": "2026-12-22T03:15:17Z",
   "lastRollupAt": "2026-12-21T01:40:00Z",
-  "lastRunAt": "2026-12-22T01:16:00Z",
-  "pendingCommits": [],
+  "lastRunAt": "2026-12-23T01:16:42Z",
+  "pendingCommits": [
+    {
+      "id": "C1",
+      "sha": "48d4135",
+      "priority": "P0",
+      "category": "recommend",
+      "effort": "低",
+      "title": "fix(opencode): reject partial answers after provider errors (#2592)",
+      "firstSeen": "2026-12-23",
+      "status": "reported"
+    },
+    {
+      "id": "C2",
+      "sha": "1a78cfc",
+      "priority": "P1",
+      "category": "recommend",
+      "effort": "低",
+      "title": "fix(cursor): resolve hooks in the session workspace (#2547)",
+      "firstSeen": "2026-12-23",
+      "status": "reported"
+    },
+    {
+      "id": "C3",
+      "sha": "9badf88",
+      "priority": "P1",
+      "category": "recommend",
+      "effort": "低",
+      "title": "fix(codex): count replayed response usage only once (#2524)",
+      "firstSeen": "2026-12-23",
+      "status": "reported"
+    },
+    {
+      "id": "C4",
+      "sha": "2464365",
+      "priority": "P1",
+      "category": "recommend",
+      "effort": "低",
+      "title": "fix(mcp): keep a server the member changed when the team drops it (#2596)",
+      "firstSeen": "2026-12-23",
+      "status": "reported"
+    },
+    {
+      "id": "C5",
+      "sha": "8b3831b",
+      "priority": "P1",
+      "category": "recommend",
+      "effort": "低",
+      "title": "fix(codebuddy): preserve tool errors when migrating sessions (#2617)",
+      "firstSeen": "2026-12-23",
+      "status": "reported"
+    },
+    {
+      "id": "C6",
+      "sha": "799bbcf",
+      "priority": "P1",
+      "category": "recommend",
+      "effort": "低",
+      "title": "fix(codebuddy): wait for the latest IDE request usage after Stop (#2525)",
+      "firstSeen": "2026-12-23",
+      "status": "reported"
+    },
+    {
+      "id": "C7",
+      "sha": "cc7c37b",
+      "priority": "P1",
+      "category": "recommend",
+      "effort": "低",
+      "title": "fix(opencode): keep text after tool calls when migrating split replies (#2570)",
+      "firstSeen": "2026-12-23",
+      "status": "reported"
+    },
+    {
+      "id": "C8",
+      "sha": "9d77af4",
+      "priority": "P1",
+      "category": "recommend",
+      "effort": "低",
+      "title": "fix(benchmark): keep cached suites when a manifest cannot be read (#2523)",
+      "firstSeen": "2026-12-23",
+      "status": "reported"
+    },
+    {
+      "id": "C9",
+      "sha": "7f7bd47",
+      "priority": "P2",
+      "category": "optional",
+      "effort": "低",
+      "title": "fix(docs): check anchors in mixed-case Markdown extensions (#2590)",
+      "firstSeen": "2026-12-23",
+      "status": "reported"
+    }
+  ],
   "pendingIssues": [
     {
       "id": "I10",
@@ -17,16 +108,27 @@
       "title": "feat(digest,dashboard): split attended and unattended session success rates in trends (PR #2594 open)",
       "firstSeen": "2026-12-21",
       "status": "reported"
+    },
+    {
+      "id": "I12",
+      "number": 2633,
+      "priority": "P1",
+      "category": "bug",
+      "title": "[bug] session migrate rejects a full session ID when a backup shares its prefix (PR #2634 open)",
+      "firstSeen": "2026-12-23",
+      "status": "reported"
+    },
+    {
+      "id": "I13",
+      "number": 2631,
+      "priority": "P1",
+      "category": "bug",
+      "title": "[bug] CodeBuddy IDE migration labels earlier tool results with a later call using the same ID (PR #2632 open)",
+      "firstSeen": "2026-12-23",
+      "status": "reported"
     }
   ],
   "pendingPrs": [
-    {
-      "id": "P2",
-      "number": 2547,
-      "title": "fix(cursor): resolve hooks in the session workspace",
-      "firstSeen": "2026-12-21",
-      "status": "watching"
-    },
     {
       "id": "P3",
       "number": 2587,
@@ -46,6 +148,27 @@
       "number": 2594,
       "title": "feat(digest): split attended and unattended session trends",
       "firstSeen": "2026-12-21",
+      "status": "watching"
+    },
+    {
+      "id": "P9",
+      "number": 2637,
+      "title": "fix(workflow): keep parallel 429s from doubling the retry delay",
+      "firstSeen": "2026-12-23",
+      "status": "watching"
+    },
+    {
+      "id": "P10",
+      "number": 2638,
+      "title": "fix(skills): match tool results to the right call when IDs repeat",
+      "firstSeen": "2026-12-23",
+      "status": "watching"
+    },
+    {
+      "id": "P11",
+      "number": 2460,
+      "title": "fix(runtime): keep bounded stream boundaries well-formed",
+      "firstSeen": "2026-12-23",
       "status": "watching"
     }
   ],
@@ -73,7 +196,9 @@
     877,
     2567,
     2565,
-    2626
+    2626,
+    2633,
+    2631
   ],
   "seenPrNumbers": [
     2547,
@@ -121,7 +246,21 @@
     2405,
     2404,
     2274,
-    2275
+    2275,
+    2363,
+    2639,
+    2638,
+    2637,
+    2636,
+    2632,
+    2635,
+    2601,
+    2600,
+    2599,
+    2460,
+    2634,
+    2584,
+    2408
   ],
   "archivedItems": []
 }
