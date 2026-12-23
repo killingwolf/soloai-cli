@@ -2,6 +2,19 @@
 
 All notable changes to `soloai-cli` will be documented in this file.
 
+## [0.1.3] - 2026-12-23
+
+### Fixed
+- **OpenCode**: reject partial answers when OpenCode 1.x reports a provider error after text, keep follow-up text after tool calls when migrating split replies, and honor MCP request timeouts in OpenCode config and V2 plugin.
+- **Cursor & Hooks**: resolve Cursor hooks in the session workspace instead of `~/.cursor`, defer Claude Code login shell on Windows with WMI escape, and remove empty untracked `.claude/settings.local.json` when the last hook leaves on pull.
+- **Codex**: deduplicate replayed response usage records so token usage is counted once, and keep `tool_result` messages inside the requesting turn during Codex migration.
+- **CodeBuddy & WorkBuddy**: preserve explicit tool errors on incomplete results during session migration, wait for the latest IDE request usage after Stop, and keep earlier tool result names when later turns reuse a call ID.
+- **MCP & Security**: keep user-edited MCP servers (and their folders) when dropped on pull, and enforce `allowedHosts` and `allowedCommands` after placeholder expansion.
+- **Session Migration**: prefer exact session ID matches over sibling prefix matches (e.g. `<id>-backup`), and offer only writable targets in the interactive picker.
+- **Workflows, Runtime & Skills**: prevent parallel 429s from doubling retry backoff, preserve UTF-16 surrogate pair boundaries in bounded sandbox streams, and pair skill tool results with the nearest preceding call when IDs repeat.
+- **Benchmarks, Models, Uninstall & Globs**: keep cached benchmark suites when a manifest cannot be read, preserve default model order when configuring protocols, track `createdAgentDirs` on uninstall, judge symlinks replacing removed copies as external, and memoize `matchGlob` against `**` backtracking.
+- **Docs**: check anchors in mixed-case Markdown extensions.
+
 ## [0.1.2] - 2026-12-21
 
 ### Fixed
