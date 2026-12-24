@@ -8,40 +8,8 @@
   "lastRollupAt": "2026-12-21T01:40:00Z",
   "lastRunAt": "2026-12-24T01:16:41Z",
   "pendingCommits": [],
-  "pendingIssues": [
-    {
-      "id": "I10",
-      "number": 2356,
-      "priority": "P2",
-      "category": "enhancement",
-      "title": "feat(digest,dashboard): split attended and unattended session success rates in trends (PR #2594 open)",
-      "firstSeen": "2026-12-21",
-      "status": "reported"
-    }
-  ],
-  "pendingPrs": [
-    {
-      "id": "P3",
-      "number": 2587,
-      "title": "fix(uninstall): keep source caches needed by remaining projects",
-      "firstSeen": "2026-12-21",
-      "status": "watching"
-    },
-    {
-      "id": "P4",
-      "number": 2614,
-      "title": "fix(codebuddy): read workflow answers from JSON event arrays",
-      "firstSeen": "2026-12-21",
-      "status": "watching"
-    },
-    {
-      "id": "P5",
-      "number": 2594,
-      "title": "feat(digest): split attended and unattended session trends",
-      "firstSeen": "2026-12-21",
-      "status": "watching"
-    }
-  ],
+  "pendingIssues": [],
+  "pendingPrs": [],
   "seenIssueNumbers": [
     2618,
     2478,
@@ -150,5 +118,19 @@
     2643,
     2641
   ],
-  "archivedItems": []
+  "archivedItems": [],
+  "syncMode": "auto-release",
+  "lastSyncedRelease": "v0.33.0",
+  "prePortedPrNumbers": [
+    2460,
+    2634,
+    2637,
+    2638,
+    2641,
+    2643,
+    2645,
+    2647,
+    2649,
+    2650
+  ]
 }
