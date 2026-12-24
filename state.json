@@ -2,33 +2,12 @@
   "version": 1,
   "upstreamRepo": "Tencent/teamai-cli",
   "targetRepo": "killingwolf/soloai-cli",
-  "lastSyncedCommit": "cc7c37b",
+  "lastSyncedCommit": "d2a52b8",
   "lastReportedCommit": "d2a52b8",
-  "lastApprovedAt": "2026-12-23T09:03:52Z",
+  "lastApprovedAt": "2026-12-24T01:29:38Z",
   "lastRollupAt": "2026-12-21T01:40:00Z",
   "lastRunAt": "2026-12-24T01:16:41Z",
-  "pendingCommits": [
-    {
-      "id": "C1",
-      "sha": "d2a52b8",
-      "priority": "P1",
-      "category": "recommend",
-      "effort": "低",
-      "title": "fix(codebuddy): keep the original tool name when a later turn reuses a call ID (#2632)",
-      "firstSeen": "2026-12-24",
-      "status": "reported"
-    },
-    {
-      "id": "C2",
-      "sha": "6a9db07",
-      "priority": "P2",
-      "category": "optional",
-      "effort": "低",
-      "title": "fix(roles): preserve per-type namespaces in roles update (#2629)",
-      "firstSeen": "2026-12-24",
-      "status": "reported"
-    }
-  ],
+  "pendingCommits": [],
   "pendingIssues": [
     {
       "id": "I10",
@@ -37,33 +16,6 @@
       "category": "enhancement",
       "title": "feat(digest,dashboard): split attended and unattended session success rates in trends (PR #2594 open)",
       "firstSeen": "2026-12-21",
-      "status": "reported"
-    },
-    {
-      "id": "I14",
-      "number": 2640,
-      "priority": "P1",
-      "category": "bug",
-      "title": "[bug] Codex migration replays rolled-back turns and tool output from archived rollouts (PR #2641 open)",
-      "firstSeen": "2026-12-24",
-      "status": "reported"
-    },
-    {
-      "id": "I15",
-      "number": 2642,
-      "priority": "P1",
-      "category": "bug",
-      "title": "[bug] Copilot sessions resumed in another directory still migrate from the old workspace (PR #2643 open)",
-      "firstSeen": "2026-12-24",
-      "status": "reported"
-    },
-    {
-      "id": "I16",
-      "number": 2644,
-      "priority": "P2",
-      "category": "bug",
-      "title": "[bug] Pi session migration turns excluded bash executions into user prompts (PR #2645 open)",
-      "firstSeen": "2026-12-24",
       "status": "reported"
     }
   ],
@@ -87,27 +39,6 @@
       "number": 2594,
       "title": "feat(digest): split attended and unattended session trends",
       "firstSeen": "2026-12-21",
-      "status": "watching"
-    },
-    {
-      "id": "P12",
-      "number": 2647,
-      "title": "fix(codebuddy): keep CLI and WorkBuddy result names when call IDs repeat",
-      "firstSeen": "2026-12-24",
-      "status": "watching"
-    },
-    {
-      "id": "P13",
-      "number": 2650,
-      "title": "fix(codebuddy): count reported usage after an empty message record",
-      "firstSeen": "2026-12-24",
-      "status": "watching"
-    },
-    {
-      "id": "P14",
-      "number": 2649,
-      "title": "fix(codex): exclude parent token totals from forked sessions",
-      "firstSeen": "2026-12-24",
       "status": "watching"
     }
   ],
