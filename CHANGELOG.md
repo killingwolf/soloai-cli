@@ -2,6 +2,15 @@
 
 All notable changes to `soloai-cli` will be documented in this file.
 
+## [0.1.4] - 2026-12-24
+
+### Fixed
+- **Codex**: omit rolled-back turns (`thread_rolled_back`) and their tool outputs when replaying archived rollouts, and exclude inherited parent token totals from forked Codex sessions.
+- **CodeBuddy & WorkBuddy**: keep earlier tool result names in CodeBuddy CLI, WorkBuddy, and WorkBuddy Pro when later turns reuse a call ID, and count subsequent `model-usage` records after a zero-counter message record.
+- **Copilot**: follow nonblank `session.resume` workspace `cwd` updates when listing and migrating resumed Copilot CLI sessions.
+- **Pi**: omit `bashExecution` entries flagged with `excludeFromContext: true` from session titles and migrated messages.
+- **Roles**: preserve per-type namespaces when running `roles update`.
+
 ## [0.1.3] - 2026-12-23
 
 ### Fixed

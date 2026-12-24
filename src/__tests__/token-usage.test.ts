@@ -179,14 +179,24 @@ describe('readTokenUsage: codex-rollout', () => {
 
   it('leaves out the parent\'s responses a forked rollout copies', async () => {
     const parent = '01a19000-0000-7000-8000-000000000000';
-    const file = transcript([
+    const inherited = [
       codex.meta(THREAD, { forked_from_id: parent }),
+      codex.meta(parent),
       codex.turn('gpt-6.1-sol'),
       codex.record('resp_parent', codexUsage(9_000, 0, 90), codexUsage(9_000, 0, 90), parent),
+      codex.count(codexUsage(9_000, 0, 90), codexUsage(9_000, 0, 90)),
+    ];
+    const before = await readTokenUsage('codex-rollout', { transcriptPath: transcript(inherited), sessionId: THREAD, settled: true });
+    expect(before).toEqual({ tokens: { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 }, requests: [] });
+
+    const file = transcript([
+      ...inherited,
       codex.record('resp_child', codexUsage(1_000, 0, 10), codexUsage(1_000, 0, 10)),
+      codex.record('resp_parent', codexUsage(9_000, 0, 90), codexUsage(9_000, 0, 90), parent),
     ], 'rollout.jsonl');
     const reading = await readTokenUsage('codex-rollout', { transcriptPath: file, sessionId: THREAD, settled: true });
     expect(reading.requests.map((request) => request.key)).toEqual(['resp_child']);
+    expect(reading.tokens).toEqual({ input: 1_000, output: 10, cacheRead: 0, cacheCreation: 0 });
   });
 
   it('reads requests from token counts in rollouts older than per-response records', async () => {
@@ -240,6 +250,7 @@ describe('readTokenUsage: codebuddy', () => {
       item('message', 'm1', 'claude-sonnet-5-5', { prompt_tokens: 12_000, completion_tokens: 300, cache_read_input_tokens: 9_000, credit: 0.5 }),
       // A model-usage item repeats a message's usage when the message was not saved with it.
       item('model-usage', 'm1', 'claude-sonnet-5-5', { prompt_tokens: 12_000, completion_tokens: 300, cache_read_input_tokens: 9_000, credit: 0.5 }),
+      item('message', 'm2', 'deepseek-v4.1-flash', { prompt_tokens: 0, completion_tokens: 0 }),
       item('model-usage', 'm2', 'deepseek-v4.1-flash', { prompt_tokens: 4_000, completion_tokens: 80 }),
     ], 'cb-session.jsonl');
 
