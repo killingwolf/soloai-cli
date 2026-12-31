@@ -590,7 +590,7 @@ async function installTeam(input: {
   const partition = path.join(home, '.soloai', 'projects', projectSlug(anchors.repoAnchor));
   const source = member.repo.localPath;
   const bare = path.join(root, 'team.git');
-  const teamClone = path.join(partition, 'team-repo');
+  const teamClone = path.join(partition, 'repo');
   const branch = await getDefaultBranch(source);
   // The lease's deadline bounds the copy too, as it bounds the pull below.
   const copy = boundedGit(lease.expiresAt, input.env);

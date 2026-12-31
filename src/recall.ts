@@ -1262,7 +1262,7 @@ export async function recall(
 
   const wikiRoot = wikiConfig
     ? path.join(wikiConfig.repo.localPath, 'teamwiki')
-    : path.join(process.cwd(), '.soloai', 'team-repo', 'teamwiki');
+    : path.join(process.cwd(), '.soloai', 'repo', 'teamwiki');
 
   const hasWiki = await pathExists(wikiRoot);
 

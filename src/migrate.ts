@@ -164,7 +164,7 @@ const SUPERSEDED_ENTRIES = [
   'env',
   'env.sh',
   'env.local',
-  'team-repo',
+  'repo',
   // When the clone was last fetched, kept beside it since #964.
   'last-fetch.json',
   'search-index.json',
@@ -1193,13 +1193,13 @@ async function verifyStaging(legacyDir: string, staging: string): Promise<void> 
     throw new Error(`migration verify: staged config.yaml is invalid (${e instanceof Error ? e.message : String(e)})`, { cause: e });
   }
 
-  const legacyGit = path.join(legacyDir, 'team-repo', '.git');
+  const legacyGit = path.join(legacyDir, 'repo', '.git');
 
   if (await pathExists(legacyGit)) {
-    const stagedRepo = path.join(staging, 'team-repo');
+    const stagedRepo = path.join(staging, 'repo');
 
     if (!(await pathExists(path.join(stagedRepo, '.git')))) {
-      throw new Error('migration verify: team-repo/.git missing after copy (clone would be broken)');
+      throw new Error('migration verify: repo/.git missing after copy (clone would be broken)');
     }
 
     // Smoke-check the clone: a working rev-parse proves the .git is intact, not
@@ -1211,7 +1211,7 @@ async function verifyStaging(legacyDir: string, staging: string): Promise<void> 
       await promisify(execFile)('git', ['rev-parse', 'HEAD'], { cwd: stagedRepo });
     } catch (e) {
       throw new Error(
-        `migration verify: the staged team-repo clone is not a usable git ` +
+        `migration verify: the staged repo clone is not a usable git ` +
           `repository (${e instanceof Error ? e.message : String(e)})`,
         { cause: e },
       );

@@ -93,7 +93,7 @@ let legacyDir: string;
 async function writeLegacyConfig(overrides: Record<string, unknown> = {}): Promise<void> {
   const cfg = {
     repo: {
-      localPath: path.join(legacyDir, 'team-repo'),
+      localPath: path.join(legacyDir, 'repo'),
       remote: 'git@example.com:team/repo.git',
       kind: 'git',
     },
@@ -111,7 +111,7 @@ async function writePartitionConfig(dir: string): Promise<void> {
   await fse.writeFile(
     path.join(dir, 'config.yaml'),
     YAML.stringify({
-      repo: { localPath: path.join(dir, 'team-repo'), remote: 'git@example.com:team/repo.git', kind: 'git' },
+      repo: { localPath: path.join(dir, 'repo'), remote: 'git@example.com:team/repo.git', kind: 'git' },
       username: 'tester',
       scope: 'project',
     }),
@@ -127,7 +127,7 @@ async function seedLegacyLayout(): Promise<void> {
 
   // A real git clone under team-repo/ — the `.git` dir is what the copyDir filter
   // would silently drop, so the test must assert it survives.
-  const teamRepo = path.join(legacyDir, 'team-repo');
+  const teamRepo = path.join(legacyDir, 'repo');
   await fse.ensureDir(teamRepo);
   git(teamRepo, 'init', '-q');
   git(teamRepo, 'config', 'user.email', 'test@example.com');
@@ -183,7 +183,7 @@ describe('the checkout of a project whose data lives in the partition', () => {
   it('is marked for the env loader when its config is first saved there', async () => {
     const dataHome = projectDataHome(repoRoot);
     await saveLocalConfigForScope({
-      repo: { localPath: path.join(dataHome, 'team-repo'), remote: 'git@example.com:team/repo.git' },
+      repo: { localPath: path.join(dataHome, 'repo'), remote: 'git@example.com:team/repo.git' },
       username: 'tester', updatePolicy: 'auto', additionalRoles: [], scope: 'project', projectRoot: repoRoot, dataHome,
     });
     expect(await pending()).toBe(true);
@@ -295,7 +295,7 @@ describe('runMigration', () => {
 
     // team-repo/.git SURVIVED — the clone is still a working repo (proves raw
     // fse.copy was used, not the .git-filtering copyDir).
-    const migratedRepo = path.join(partition, 'team-repo');
+    const migratedRepo = path.join(partition, 'repo');
     expect(await fse.pathExists(path.join(migratedRepo, '.git'))).toBe(true);
     expect(() => git(migratedRepo, 'status')).not.toThrow();
     expect(() => git(migratedRepo, 'rev-parse', 'HEAD')).not.toThrow();
@@ -316,8 +316,8 @@ describe('runMigration', () => {
     const migrated = YAML.parse(
       await fse.readFile(path.join(partition, 'config.yaml'), 'utf-8'),
     );
-    expect(migrated.repo.localPath).toBe(path.join(partition, 'team-repo'));
-    expect(migrated.repo.localPath).not.toContain('.soloai/team-repo');
+    expect(migrated.repo.localPath).toBe(path.join(partition, 'repo'));
+    expect(migrated.repo.localPath).not.toContain('.soloai/repo');
   });
 
   it('leaves a localPath that is not inside the legacy dir untouched', async () => {
@@ -553,7 +553,7 @@ describe('runMigration', () => {
     // smoke-check must fail, leaving the source intact and no partition/.bak.
     await writeLegacyConfig();
     await fse.writeJson(path.join(legacyDir, 'state.json'), {});
-    const tr = path.join(legacyDir, 'team-repo');
+    const tr = path.join(legacyDir, 'repo');
     await fse.ensureDir(path.join(tr, '.git')); // a .git dir that is NOT a valid repo
     await fse.writeFile(path.join(tr, 'README'), 'x\n');
 
@@ -900,7 +900,7 @@ describe('self mode migration (P2)', () => {
     // Another checkout's init switched the partition to a git install.
     const partition = projectDataHome(repoRoot);
     await fse.outputFile(path.join(partition, 'config.yaml'), YAML.stringify({
-      repo: { localPath: path.join(partition, 'team-repo'), remote: 'git@example.com:team/repo.git', kind: 'git' },
+      repo: { localPath: path.join(partition, 'repo'), remote: 'git@example.com:team/repo.git', kind: 'git' },
       username: 'tester',
       scope: 'project',
     }));
@@ -969,7 +969,7 @@ describe('self mode migration (P2)', () => {
     await fse.outputFile(path.join(legacyDir, 'pending-learnings', moved), '# drained\n');
     const self = await readConfigFrom(partition, repoRoot);
     if (!self) throw new Error('expected the partition config');
-    const gitConfig = { ...self, repo: { localPath: path.join(partition, 'team-repo'), remote: 'git@example.com:team/repo.git', kind: 'git' as const } };
+    const gitConfig = { ...self, repo: { localPath: path.join(partition, 'repo'), remote: 'git@example.com:team/repo.git', kind: 'git' as const } };
 
     // Another checkout's init switches the project to git mode while this
     // migration drains the checkout's self queue into the partition.
@@ -1059,7 +1059,7 @@ describe('self mode migration (P2)', () => {
     await fse.ensureDir(legacyDir);
     await fse.writeFile(
       path.join(legacyDir, 'config.yaml'),
-      YAML.stringify({ repo: { localPath: path.join(legacyDir, 'team-repo'), remote: 'r', kind: 'git' }, username: 'u', scope: 'project' }),
+      YAML.stringify({ repo: { localPath: path.join(legacyDir, 'repo'), remote: 'r', kind: 'git' }, username: 'u', scope: 'project' }),
     );
     await fse.writeFile(path.join(legacyDir, 'soloai.yaml'), 'team: t\nmode: self\n');
     await fse.ensureDir(path.join(legacyDir, 'skills'));
@@ -1082,7 +1082,7 @@ describe('superseded install (#808)', () => {
     await writeLegacyConfig();
     await fse.writeJson(path.join(legacyDir, 'state.json'), { lastSync: 'x' });
     await fse.writeFile(path.join(legacyDir, 'env'), 'TEAM_TOKEN=s3cret\n');
-    await fse.outputFile(path.join(legacyDir, 'team-repo', 'README'), 'team\n');
+    await fse.outputFile(path.join(legacyDir, 'repo', 'README'), 'team\n');
     await fse.writeFile(path.join(legacyDir, 'soloai.yaml'), 'team: t\nmode: self\n');
     await fse.outputFile(path.join(legacyDir, 'skills', 'team-skill.md'), '# team\n');
     const partition = projectDataHome(repoRoot);
@@ -1105,7 +1105,7 @@ describe('superseded install (#808)', () => {
     // As Windows refuses to move a directory another process has open.
     const move = await actualMove();
     const spy = vi.mocked(moveRegularTree).mockImplementation(async (src: string, dest: string) => {
-      if (path.basename(src) === 'team-repo') throw new Error('EBUSY: resource busy or locked');
+      if (path.basename(src) === 'repo') throw new Error('EBUSY: resource busy or locked');
       return move(src, dest);
     });
     try {
@@ -1119,13 +1119,13 @@ describe('superseded install (#808)', () => {
     if (retry?.mode !== 'superseded') throw new Error('expected the retry to take the superseded path again');
     expect(await runMigration(retry)).toBe('migrated');
 
-    for (const name of ['config.yaml', 'state.json', 'env', 'team-repo']) {
+    for (const name of ['config.yaml', 'state.json', 'env', 'repo']) {
       expect(await fse.pathExists(path.join(legacyDir, name)), name).toBe(false);
     }
     const backups = (await fse.readdir(repoRoot)).filter((n) => n.startsWith('.soloai.bak'));
     const inBackups = [];
     for (const b of backups) inBackups.push(...(await fse.readdir(path.join(repoRoot, b))));
-    expect(inBackups).toEqual(expect.arrayContaining(['config.yaml', 'state.json', 'env', 'team-repo']));
+    expect(inBackups).toEqual(expect.arrayContaining(['config.yaml', 'state.json', 'env', 'repo']));
     expect(await fse.readFile(path.join(legacyDir, 'skills', 'team-skill.md'), 'utf-8')).toBe('# team\n');
     expect(await planMigration(repoRoot)).toBeNull();
   });

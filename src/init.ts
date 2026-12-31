@@ -1493,13 +1493,13 @@ export async function initSelfMode(options: GlobalOptions & {
     });
 
     await writeFile(soloaiYamlPath, defaultConfig);
-    log.success('Created .soloai/teamai.yaml (mode: self)');
+    log.success('Created .soloai/soloai.yaml (mode: self)');
   }
 
   const teamConfig = await loadTeamConfig(localPath, null);
 
   if (!teamConfig) {
-    log.error('Failed to write a valid .soloai/teamai.yaml. Check filesystem permissions.');
+    log.error('Failed to write a valid .soloai/soloai.yaml. Check filesystem permissions.');
     process.exit(1);
 
     return;
@@ -2130,7 +2130,7 @@ export async function init(options: GlobalOptions & {
   if (!repoInput) {
     // Without a terminal the prompt rejects; fall through to the error below.
     repoInput = await askQuestion(
-      'Team repo (e.g. yourteam/yourproject or https://github.com/org/repo): ',
+      'Knowledge repo (e.g. yourname/soloai-repo or https://github.com/org/repo): ',
     ).catch(() => '');
   }
 
@@ -2203,7 +2203,7 @@ export async function init(options: GlobalOptions & {
   }
 
   // Step 3: Clone or link repo
-  const defaultLocalPath = path.join(soloaiHome, 'team-repo');
+  const defaultLocalPath = path.join(soloaiHome, 'repo');
   const localPath = expandHome(defaultLocalPath);
   const dataHomeExisted = await pathExists(soloaiHome);
   const projectsDir = path.join(getUserHome(), '.soloai', 'projects');
@@ -2389,7 +2389,7 @@ export async function init(options: GlobalOptions & {
   if (clonedThisRun) {
     await settleReplacedInstall();
 
-    const cloneSpin = (await spinner('Cloning team repo...')).start();
+    const cloneSpin = (await spinner('Cloning repo...')).start();
 
     const cloneTarget = provider.name === 'git'
       ? repoInfo.httpsUrl
@@ -2397,7 +2397,7 @@ export async function init(options: GlobalOptions & {
 
     try {
       provider.cloneRepo(cloneTarget, localPath);
-      cloneSpin.succeed('Team repo cloned');
+      cloneSpin.succeed('Repo cloned');
     } catch (e) {
       if (e instanceof RepoNotFoundError) {
         cloneSpin.info(`Repo ${repoInfo.owner}/${repoInfo.repo} does not exist`);
@@ -2476,7 +2476,7 @@ export async function init(options: GlobalOptions & {
 
         try {
           provider.cloneRepo(cloneTarget, localPath);
-          retryCloneSpin.succeed('Team repo cloned');
+          retryCloneSpin.succeed('Repo cloned');
         } catch (ce) {
           retryCloneSpin.fail(`Clone failed: ${ce instanceof Error ? ce.message : String(ce)}`);
           process.exit(1);
@@ -2565,7 +2565,7 @@ export async function init(options: GlobalOptions & {
   const createdSkeleton = !teamConfig;
 
   if (!teamConfig) {
-    log.warn('teamai.yaml not found in repo. Creating default config...');
+    log.warn('soloai.yaml not found in repo. Creating default config...');
     let teamProvider: string;
 
     try {
@@ -2887,7 +2887,7 @@ export async function init(options: GlobalOptions & {
     log.warn('The built-in soloai skill was not deployed to any AI tool, so agents cannot find SoloAI yet. The reason is printed above or recorded in ~/.soloai/debug.log; the usual one is that none of the selected tools is installed. Run `soloai pull` once it is fixed.');
   }
 
-  log.info('Team skills, rules, env and docs are not copied during init. They sync on the next session start, or when you run `soloai pull`.');
+  log.info('Skills, rules, env and docs are not copied during init. They sync on the next session start, or when you run `soloai pull`.');
   log.info('Run `soloai status` to check current config.');
 
   // Close the readline singleton so the process can exit cleanly.
