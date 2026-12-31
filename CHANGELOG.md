@@ -2,6 +2,11 @@
 
 All notable changes to `soloai-cli` will be documented in this file.
 
+## [0.2.2] - 2026-12-31
+
+### Changed
+- **CLI wording**: cleaned remaining personal-facing `team` wording across `init`, `pull`, `status`, `doctor`, `uninstall`, `hooks`, `env`, and resource sync diagnostics (such as `OpenCode reads SoloAI instructions`, `Pulling repo...`, `Repo status:`, `## Culture (soloai)`, and `SoloAI rules:`), while keeping all TeamAI compatibility features (`soloai team` read-only company repos, attached team sources, and legacy marker/config support) intact.
+
 ## [0.2.1] - 2026-12-31
 
 ### Changed
