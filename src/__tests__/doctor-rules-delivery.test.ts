@@ -735,12 +735,12 @@ describe('doctor — rules delivered on disk', () => {
   });
 
   describe('Codex AGENTS.md, user scope (#938)', () => {
-    const CODEX = 'Team rules are inlined in Codex AGENTS.md';
-    // What pull writes for the two team rules, markers included.
-    const CURRENT_BLOCK = '<!-- [soloai:team-rules:start] -->\n'
+    const CODEX = 'Rules are inlined in Codex AGENTS.md';
+    // What pull writes for the two rules, markers included.
+    const CURRENT_BLOCK = '<!-- [soloai:solo-rules:start] -->\n'
       + '<!-- DO NOT EDIT: This section is auto-managed by soloai -->\n\n'
       + 'Body of coding-style\n\nBody of reviews\n\n'
-      + '<!-- [soloai:team-rules:end] -->';
+      + '<!-- [soloai:solo-rules:end] -->';
     const CODEX_FAMILY = ['codex', 'codex-internal', 'tcodex'];
     let agentsMd: string;
 
@@ -776,7 +776,7 @@ describe('doctor — rules delivered on disk', () => {
       const check = (await namedCheck(checkNameFor(tool)))!;
       expect(await check.check()).toBe(false);
       expect(check.fix).toContain(agentsMd);
-      expect(check.fix).toContain('carries no team-rules block');
+      expect(check.fix).toContain('carries no solo-rules block');
       // An already-synced pull restores the block too (#938).
       expect(check.fix).toContain('Run `soloai pull` to restore it.');
       expect(check.fix).not.toContain('--force');

@@ -8,7 +8,7 @@ import { RuleFolders } from './rule-folders.js';
 import { FolderFiles } from './folder-files.js';
 import { getUserHome } from '@soloai/shared/home';
 import { debugOnce, warnOnce } from '../utils/warn-once.js';
-import { SOLOAI_RULES_START, SOLOAI_RULES_END, SOLOAI_TEAM_RULES_START, SOLOAI_TEAM_RULES_END, resolveBaseDir, resolveToolRootDir, isAgentExcluded, SELF_KNOWLEDGE_SCAN_KEY, installScopeName } from '../types.js';
+import { SOLOAI_RULES_START, SOLOAI_RULES_END, SOLOAI_SOLO_RULES_START, SOLOAI_SOLO_RULES_END, LEGACY_SOLOAI_TEAM_RULES_START, LEGACY_SOLOAI_TEAM_RULES_END, resolveBaseDir, resolveToolRootDir, isAgentExcluded, SELF_KNOWLEDGE_SCAN_KEY, installScopeName } from '../types.js';
 import { EXCLUDED_RULE_NAMES, isDeployedRecallRule, RECALL_RULE_NAME, SOLOAI_CONTEXT_RULE_NAME } from '../builtin-rules.js';
 import { rulePaths, teamRuleBody, teamRuleData } from './team-rule.js';
 import { joycodeQuotedGlobsWarning } from './joycode-rule.js';
@@ -1274,16 +1274,18 @@ export class RulesHandler extends ResourceHandler {
       // One tool's failure leaves the others' files to be written.
       try {
         if (wanted !== null) {
-          await injectClaudeMdSection(file, SOLOAI_TEAM_RULES_START, SOLOAI_TEAM_RULES_END, wanted);
+          await removeClaudeMdSection(file, LEGACY_SOLOAI_TEAM_RULES_START, LEGACY_SOLOAI_TEAM_RULES_END);
+          await injectClaudeMdSection(file, SOLOAI_SOLO_RULES_START, SOLOAI_SOLO_RULES_END, wanted);
         } else {
           // A file soloai created for the block alone goes with it.
-          await removeClaudeMdSection(file, SOLOAI_TEAM_RULES_START, SOLOAI_TEAM_RULES_END, { deleteIfEmpty: true });
+          await removeClaudeMdSection(file, LEGACY_SOLOAI_TEAM_RULES_START, LEGACY_SOLOAI_TEAM_RULES_END, { deleteIfEmpty: true });
+          await removeClaudeMdSection(file, SOLOAI_SOLO_RULES_START, SOLOAI_SOLO_RULES_END, { deleteIfEmpty: true });
         }
       } catch (e) {
         allWritten = false;
 
         if (writing) toolsMissingRules?.add(tool);
-        const action = writing ? 'write the team-rules block to' : 'remove the team-rules block from';
+        const action = writing ? 'write the solo-rules block to' : 'remove the solo-rules block from';
         log.warn(`Could not ${action} ${file}: ${e instanceof Error ? e.message : String(e)}. ${tool} reads that file as it is until this succeeds; `
           + 'run `soloai pull` again once the cause above is fixed.');
       }
@@ -2079,7 +2081,11 @@ export async function teamRulesBlock(rules: ResourceItem[], at: RuleTextContext)
   const body = (await inlinedRulesText(rules, at))
     .split('\n')
     .flatMap((line) => {
-      const cleaned = line.replaceAll(SOLOAI_TEAM_RULES_START, '').replaceAll(SOLOAI_TEAM_RULES_END, '');
+      const cleaned = line
+        .replaceAll(SOLOAI_SOLO_RULES_START, '')
+        .replaceAll(SOLOAI_SOLO_RULES_END, '')
+        .replaceAll(LEGACY_SOLOAI_TEAM_RULES_START, '')
+        .replaceAll(LEGACY_SOLOAI_TEAM_RULES_END, '');
 
       return cleaned !== line && cleaned.trim() === '' ? [] : [cleaned];
     })
@@ -2089,12 +2095,12 @@ export async function teamRulesBlock(rules: ResourceItem[], at: RuleTextContext)
   if (body === '') return null;
 
   return [
-    SOLOAI_TEAM_RULES_START,
+    SOLOAI_SOLO_RULES_START,
     '<!-- DO NOT EDIT: This section is auto-managed by soloai -->',
     '',
     body,
     '',
-    SOLOAI_TEAM_RULES_END,
+    SOLOAI_SOLO_RULES_END,
   ].join('\n');
 }
 

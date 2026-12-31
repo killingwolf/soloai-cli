@@ -26,8 +26,10 @@ import {
   SOLOAI_RECALL_RULES_START,
   SOLOAI_RULES_END,
   SOLOAI_RULES_START,
-  SOLOAI_TEAM_RULES_END,
-  SOLOAI_TEAM_RULES_START,
+  SOLOAI_SOLO_RULES_END,
+  SOLOAI_SOLO_RULES_START,
+  LEGACY_SOLOAI_TEAM_RULES_END,
+  LEGACY_SOLOAI_TEAM_RULES_START,
   type LocalConfig,
   type Scope,
   type SoloaiConfig,
@@ -68,11 +70,12 @@ const RECALL: MarkerPair = [SOLOAI_RECALL_RULES_START, SOLOAI_RECALL_RULES_END, 
  */
 const LEGACY_RULES: MarkerPair = [SOLOAI_RULES_START, SOLOAI_RULES_END, 'rules'];
 
-/** The team rules a Codex-family tool reads from its own AGENTS.md in user scope. */
-const TEAM_RULES: MarkerPair = [SOLOAI_TEAM_RULES_START, SOLOAI_TEAM_RULES_END, 'team-rules'];
+/** The solo rules a Codex-family tool reads from its own AGENTS.md in user scope. */
+const SOLO_RULES: MarkerPair = [SOLOAI_SOLO_RULES_START, SOLOAI_SOLO_RULES_END, 'solo-rules'];
+const LEGACY_TEAM_RULES: MarkerPair = [LEGACY_SOLOAI_TEAM_RULES_START, LEGACY_SOLOAI_TEAM_RULES_END, 'team-rules'];
 
 /** Every soloai block a stale target can hold. */
-const STALE_BLOCKS: readonly MarkerPair[] = [CULTURE, CLAUDEMD, RECALL, LEGACY_RULES, TEAM_RULES];
+const STALE_BLOCKS: readonly MarkerPair[] = [CULTURE, CLAUDEMD, RECALL, LEGACY_RULES, SOLO_RULES, LEGACY_TEAM_RULES];
 
 /**
  * Whether `tool` has the `soloai-recall` subagent in this scope, which decides
@@ -405,7 +408,7 @@ export async function unreadableRulesFileMessage(tool: string, gate: { readonly 
   const why = read.kind === 'invalid' ? ` (${read.error})` : '';
 
   return `${gate.file} does not parse as JSON or JSON5${why}, so soloai cannot tell which `
-    + `workspace ${tool} reads: it writes no team-rules block, and ${tool} gets none of the team rules from soloai. `
+    + `workspace ${tool} reads: it writes no solo-rules block, and ${tool} gets none of the rules from soloai. `
     + 'Fix that file, then run `soloai pull`.';
 }
 
@@ -701,7 +704,7 @@ function withoutHeader(content: string, header: string | undefined): string {
  * with their own text.
  */
 function createdBySoloai(content: string): boolean {
-  return content.trimStart().startsWith('<!-- [teamai:');
+  return content.trimStart().startsWith('<!-- [soloai:');
 }
 
 /**
@@ -851,7 +854,7 @@ export async function planInstructionFiles(
     ...retiredBlocks.recall !== undefined && retiredBlocks.directRecall !== undefined ? [RECALL] : [],
     // Old combined rule blocks have no independently resolved replacement.
     ...retiredBlocks.culture !== undefined && retiredBlocks.claudemd !== undefined
-      && retiredBlocks.recall !== undefined && retiredBlocks.directRecall !== undefined ? [LEGACY_RULES, TEAM_RULES] : [],
+      && retiredBlocks.recall !== undefined && retiredBlocks.directRecall !== undefined ? [LEGACY_RULES, SOLO_RULES, LEGACY_TEAM_RULES] : [],
   ];
 
   for (const file of stale) {

@@ -2067,8 +2067,15 @@ export const LEGACY_TEAMAI_BLOCK_PREFIX = '<!-- [teamai:';
 export const SOLOAI_ENV_START = '# [soloai:env:start]';
 export const SOLOAI_ENV_END = '# [soloai:env:end]';
 
-export const SOLOAI_TEAM_RULES_START = '<!-- [soloai:team-rules:start] -->';
-export const SOLOAI_TEAM_RULES_END = '<!-- [soloai:team-rules:end] -->';
+export const SOLOAI_SOLO_RULES_START = '<!-- [soloai:solo-rules:start] -->';
+export const SOLOAI_SOLO_RULES_END = '<!-- [soloai:solo-rules:end] -->';
+/** Legacy markers from earlier releases, retained only for seamless migration and uninstall cleanup. */
+export const LEGACY_SOLOAI_TEAM_RULES_START = '<!-- [soloai:team-rules:start] -->';
+export const LEGACY_SOLOAI_TEAM_RULES_END = '<!-- [soloai:team-rules:end] -->';
+/** @deprecated Use SOLOAI_SOLO_RULES_START */
+export const SOLOAI_TEAM_RULES_START = SOLOAI_SOLO_RULES_START;
+/** @deprecated Use SOLOAI_SOLO_RULES_END */
+export const SOLOAI_TEAM_RULES_END = SOLOAI_SOLO_RULES_END;
 export const SOLOAI_CULTURE_START = '<!-- [soloai:culture:start] -->';
 export const SOLOAI_CULTURE_END = '<!-- [soloai:culture:end] -->';
 export const SOLOAI_PROFILE_START = '<!-- [soloai:profile:start] -->';

@@ -1337,7 +1337,7 @@ async function buildUserRulesFileChecks(ctx: DoctorContext, items: ResourceItem[
 
   const { inlineRulesLabelOf, inlineRulesLocationOf, teamRulesBlock, unreadableConfigOf } = await import('./resources/rules.js');
   const { isCodexTool } = await import('./utils/tool-names.js');
-  const { SOLOAI_TEAM_RULES_START, SOLOAI_TEAM_RULES_END, scopedToolPaths: scopedPaths } = await import('./types.js');
+  const { SOLOAI_SOLO_RULES_START, SOLOAI_SOLO_RULES_END, scopedToolPaths: scopedPaths } = await import('./types.js');
   const expected = await teamRulesBlock(items, { teamConfig, localConfig });
   const install = installOf(teamConfig, localConfig);
   const checks: Check[] = [];
@@ -1353,8 +1353,8 @@ async function buildUserRulesFileChecks(ctx: DoctorContext, items: ResourceItem[
     const codexFamily = isCodexTool(tool);
 
     const name = codexFamily && tool !== 'codex'
-      ? `Team rules are inlined in ${label} (${tool})`
-      : `Team rules are inlined in ${label}`;
+      ? `Rules are inlined in ${label} (${tool})`
+      : `Rules are inlined in ${label}`;
 
     const unreadable = unreadableConfigOf(location);
 
@@ -1379,30 +1379,30 @@ async function buildUserRulesFileChecks(ctx: DoctorContext, items: ResourceItem[
         source: 'local',
         check: async () => false,
         fix: `The toolPaths entry for ${tool} has no \`claudemd\` path, so pull has no instructions `
-          + `file to inline the team rules into and ${tool} reads none of them. Add `
-          + `\`userScope.claudemd: .${tool}/AGENTS.md\` to that entry in the team soloai.yaml, `
+          + `file to inline the rules into and ${tool} reads none of them. Add `
+          + `\`userScope.claudemd: .${tool}/AGENTS.md\` to that entry in soloai.yaml, `
           + 'then run `soloai pull`.',
       });
       continue;
     }
 
     const content = await readFileSafe(file);
-    const start = content?.indexOf(SOLOAI_TEAM_RULES_START) ?? -1;
-    const end = content?.indexOf(SOLOAI_TEAM_RULES_END) ?? -1;
+    const start = content?.indexOf(SOLOAI_SOLO_RULES_START) ?? -1;
+    const end = content?.indexOf(SOLOAI_SOLO_RULES_END) ?? -1;
 
     const delivered = content !== null && start !== -1 && end > start
-      ? content.slice(start, end + SOLOAI_TEAM_RULES_END.length)
+      ? content.slice(start, end + SOLOAI_SOLO_RULES_END.length)
       : null;
 
     const problems: string[] = [];
 
     // With no rule body to inline (`expected === null`), pull writes no block.
     if (delivered === null && expected !== null) {
-      problems.push(`${file} carries no team-rules block, so ${tool} reads none of the team `
+      problems.push(`${file} carries no solo-rules block, so ${tool} reads none of the `
         + 'rules. Run `soloai pull` to restore it.');
     } else if (delivered !== expected) {
-      problems.push(`The team-rules block in ${file} is not what the team rules inline to: ${tool} reads `
-        + 'the team rules from this file rather than a rules directory, so a stale block '
+      problems.push(`The solo-rules block in ${file} is not what the rules inline to: ${tool} reads `
+        + 'the rules from this file rather than a rules directory, so a stale block '
         + 'is a stale rule set. Run `soloai pull` to rewrite it.');
     }
 

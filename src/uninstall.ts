@@ -33,8 +33,10 @@ import {
   SOLOAI_CLAUDEMD_END,
   SOLOAI_RECALL_RULES_START,
   SOLOAI_RECALL_RULES_END,
-  SOLOAI_TEAM_RULES_START,
-  SOLOAI_TEAM_RULES_END,
+  SOLOAI_SOLO_RULES_START,
+  SOLOAI_SOLO_RULES_END,
+  LEGACY_SOLOAI_TEAM_RULES_START,
+  LEGACY_SOLOAI_TEAM_RULES_END,
   COPILOT_TOOL_ID,
   getDataHome,
   getSoloaiHome,
@@ -375,7 +377,8 @@ const CLAUDEMD_MARKER_PAIRS: Array<[string, string]> = [
   [SOLOAI_CULTURE_START, SOLOAI_CULTURE_END],
   [SOLOAI_CLAUDEMD_START, SOLOAI_CLAUDEMD_END],
   [SOLOAI_RECALL_RULES_START, SOLOAI_RECALL_RULES_END],
-  [SOLOAI_TEAM_RULES_START, SOLOAI_TEAM_RULES_END],
+  [SOLOAI_SOLO_RULES_START, SOLOAI_SOLO_RULES_END],
+  [LEGACY_SOLOAI_TEAM_RULES_START, LEGACY_SOLOAI_TEAM_RULES_END],
 ];
 
 /** The local-agent manifest as uninstall reads it: each scope's skills, under the name each landed as, and rules. */
@@ -391,20 +394,23 @@ const INSTRUCTION_BLOCK_STARTS: Record<InstructionBlock, string> = {
   culture: SOLOAI_CULTURE_START,
   claudemd: SOLOAI_CLAUDEMD_START,
   recall: SOLOAI_RECALL_RULES_START,
-  'team-rules': SOLOAI_TEAM_RULES_START,
+  'team-rules': SOLOAI_SOLO_RULES_START,
 };
 
 /**
  * Start markers of the blocks a pull writes into a tool's instruction target
  * (#945): culture, claudemd and recall always (a tool without the
  * `soloai-recall` subagent gets the direct variant, under the same markers),
- * and team rules for a tool that reads them from a file of its own
+ * and solo rules for a tool that reads them from a file of its own
  * (`inlineRulesLabelOf`; Hermes keeps its own SOUL.md block). Nobody writes the
  * legacy `[soloai:rules]` block any more.
  */
 function instructionBlocksWrittenBy(tool: string): string[] {
-  return Object.entries(INSTRUCTION_BLOCK_STARTS).flatMap(([block, start]) =>
-    (block !== 'team-rules' || (tool !== 'hermes' && inlineRulesLabelOf(tool) !== null) ? [start] : []));
+  return Object.entries(INSTRUCTION_BLOCK_STARTS).flatMap(([block, start]) => {
+    if (block !== 'team-rules') return [start];
+
+    return tool !== 'hermes' && inlineRulesLabelOf(tool) !== null ? [start, LEGACY_SOLOAI_TEAM_RULES_START] : [];
+  });
 }
 
 /** The team repo's skill names, at the root and in every namespace (`readTeamSkills`). */
@@ -1532,7 +1538,9 @@ async function buildRemovalPlan(
 
     if (!res || file === undefined || res.claudeMdFiles.includes(file)) continue;
 
-    if ((await readFileSafe(file))?.includes(SOLOAI_TEAM_RULES_START)) res.claudeMdFiles.push(file);
+    const fileContent = await readFileSafe(file);
+
+    if (fileContent?.includes(SOLOAI_SOLO_RULES_START) || fileContent?.includes(LEGACY_SOLOAI_TEAM_RULES_START)) res.claudeMdFiles.push(file);
   }
 
   // (d) continued: OpenCode loads its rules through globs in opencode.json,

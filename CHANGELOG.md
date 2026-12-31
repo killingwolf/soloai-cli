@@ -2,6 +2,14 @@
 
 All notable changes to `soloai-cli` will be documented in this file.
 
+## [0.2.0] - 2026-12-31
+
+### Changed
+- **Rules**: renamed inlined user-scope instruction block markers from `<!-- [soloai:team-rules:start/end] -->` to `<!-- [soloai:solo-rules:start/end] -->` and updated related `doctor` / `pull` diagnostics. Existing legacy `[soloai:team-rules]` blocks are automatically migrated on the next `soloai pull` without duplicating content, and remain recognized by `soloai uninstall`.
+
+### Fixed
+- **Uninstall**: fixed `createdBySoloai()` to match `<!-- [soloai:` prefixes instead of `<!-- [teamai:`, so empty instruction files created exclusively by SoloAI (`AGENTS.md`, `CLAUDE.md`, etc.) are cleanly deleted on uninstall.
+
 ## [0.1.4] - 2026-12-24
 
 ### Fixed

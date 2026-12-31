@@ -66,12 +66,12 @@ import {
 import { SoloaiConfigSchema } from '../types.js';
 import type { LocalConfig, SoloaiConfig } from '../types.js';
 
-// What a user-scope pull writes for the two team rules below, markers included (#946).
-const BLOCK = '<!-- [soloai:team-rules:start] -->\n'
+// What a user-scope pull writes for the two rules below, markers included (#946).
+const BLOCK = '<!-- [soloai:solo-rules:start] -->\n'
   + '<!-- DO NOT EDIT: This section is auto-managed by soloai -->\n\n'
   + 'The team codeword is PELICAN-42.\n\n'
   + 'Applies to files matching: src/**\nPrefer named exports.\n\n'
-  + '<!-- [soloai:team-rules:end] -->';
+  + '<!-- [soloai:solo-rules:end] -->';
 
 const CODEWORD = 'The team codeword is PELICAN-42.\n';
 const SCOPED = '---\npaths:\n  - "src/**"\n---\nPrefer named exports.\n';
@@ -226,7 +226,31 @@ describe('a user-scope rules sync puts the team rules in a file only the tool re
 
     expect(await fse.readFile(home('.pi/agent/AGENTS.md'), 'utf8')).toBe(`${BLOCK}\n`);
     const warnings = vi.mocked(log.warn).mock.calls.map(([message]) => String(message));
-    expect(warnings.some((m) => m.startsWith(`Could not write the team-rules block to ${home('.zcode/AGENTS.md')}`))).toBe(true);
+    expect(warnings.some((m) => m.startsWith(`Could not write the solo-rules block to ${home('.zcode/AGENTS.md')}`))).toBe(true);
+  });
+
+  it('migrates an existing legacy team-rules block to solo-rules without leaving duplicates', async () => {
+    const file = home('.pi/agent/AGENTS.md');
+    await fse.outputFile(file, [
+      '# My notes',
+      '',
+      '<!-- [soloai:team-rules:start] -->',
+      '<!-- DO NOT EDIT: This section is auto-managed by soloai -->',
+      '',
+      'Old rule content',
+      '',
+      '<!-- [soloai:team-rules:end] -->',
+      '',
+    ].join('\n'));
+
+    await new RulesHandler().pullAllRules(teamConfig(), config('user', ['pi']));
+
+    const migrated = await fse.readFile(file, 'utf8');
+    expect(migrated).not.toContain('<!-- [soloai:team-rules:start] -->');
+    expect(migrated).not.toContain('Old rule content');
+    expect(migrated).toContain('# My notes');
+    expect(migrated).toContain(BLOCK);
+    expect(migrated.split('<!-- [soloai:solo-rules:start] -->').length - 1).toBe(1);
   });
 
   it('writes DeepSeek Harness\'s block where only $DSH_HOME exists, as its hooks find it', async () => {
@@ -482,12 +506,12 @@ describe('uninstall reclaims the same legacy copies (#946)', () => {
 
 describe('doctor checks the block in the file each tool reads (#946)', () => {
   const NAMES: Record<string, string> = {
-    zcode: 'Team rules are inlined in ZCode AGENTS.md',
-    dsh: 'Team rules are inlined in DeepSeek Harness AGENTS.md',
-    openclaw: 'Team rules are inlined in OpenClaw workspace AGENTS.md',
-    pi: 'Team rules are inlined in Pi AGENTS.md',
-    joycode: 'Team rules are inlined in JoyCode rules.txt',
-    muse: 'Team rules are inlined in Muse Code AGENTS.md',
+    zcode: 'Rules are inlined in ZCode AGENTS.md',
+    dsh: 'Rules are inlined in DeepSeek Harness AGENTS.md',
+    openclaw: 'Rules are inlined in OpenClaw workspace AGENTS.md',
+    pi: 'Rules are inlined in Pi AGENTS.md',
+    joycode: 'Rules are inlined in JoyCode rules.txt',
+    muse: 'Rules are inlined in Muse Code AGENTS.md',
   };
 
   async function check(tool: string) {
@@ -590,7 +614,7 @@ describe('OpenClaw\'s instruction blocks follow the same workspace, in user scop
 
     const content = await fse.readFile(home('.pi/agent/AGENTS.md'), 'utf8');
     expect(content.split('<!-- [soloai:culture:start] -->').length - 1).toBe(1);
-    expect(content.split('<!-- [soloai:team-rules:start] -->').length - 1).toBe(1);
+    expect(content.split('<!-- [soloai:solo-rules:start] -->').length - 1).toBe(1);
     expect(content).toContain('Be kind to teammates.');
     expect(content).toContain(BLOCK);
   });
