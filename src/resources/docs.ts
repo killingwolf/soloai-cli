@@ -269,7 +269,7 @@ export async function removeTeamDocs(dir: string, repoPath: string): Promise<str
   const history = await historicalVersions(repoPath, 'docs');
 
   if (history === null) {
-    return [`Kept ${dir}: the team repo's history cannot be read, so nothing proves a doc there soloai's, and uninstall left it.`];
+    return [`Kept ${dir}: the repo's history cannot be read, so nothing proves a doc there soloai's, and uninstall left it.`];
   }
 
   const kept: string[] = [];
@@ -361,8 +361,8 @@ export async function describeKeptRemovedDoc(target: string, rel: string, repoPa
   if (neverTeams && !link) return null;
 
   return neverTeams
-    ? `Kept ${target}: it is a link of yours, and the team does not have docs/${rel}. Delete it when you no longer need it.`
-    : `Kept ${target}: the team removed docs/${rel}, but this copy matches no team version of it. Delete it when you no longer need it.`;
+    ? `Kept ${target}: it is a link of yours, and the repo does not have docs/${rel}. Delete it when you no longer need it.`
+    : `Kept ${target}: the repo removed docs/${rel}, but this copy matches no repo version of it. Delete it when you no longer need it.`;
 }
 
 /**
@@ -373,7 +373,7 @@ export async function describeKeptRemovedDoc(target: string, rel: string, repoPa
 export async function describeMembersDocDirectory(dir: string, rel: string, repoPath: string): Promise<string | null> {
   if (!await isMembersDocDirectory(dir, rel, repoPath)) return null;
 
-  return `Kept ${dir}: the team removed docs/${rel}, but this is a directory of yours in its place. Delete it when you no longer need it.`;
+  return `Kept ${dir}: the repo removed docs/${rel}, but this is a directory of yours in its place. Delete it when you no longer need it.`;
 }
 
 /**
@@ -720,7 +720,7 @@ async function withdrawInactiveNamespaces(desired: DesiredDocs, localDocsDir: st
     if (kept.length > 0) {
       log.warn(
         `[${installScopeName(localConfig.scope)}] Kept ${kept.length} doc(s) of docs namespace "${dir}", which is not active here: `
-        + `they differ from the team copy (${kept.join(', ')} in ${localDocsDir}). Back them up, then delete them manually.`,
+        + `they differ from the repo copy (${kept.join(', ')} in ${localDocsDir}). Back them up, then delete them manually.`,
       );
     }
   }
@@ -877,7 +877,7 @@ export class DocsHandler extends ResourceHandler {
   }
 
   async removeItem(_name: string, _teamConfig: SoloaiConfig, _localConfig: LocalConfig): Promise<string[]> {
-    log.warn('Removing docs is not supported via remove command. Delete from team repo directly.');
+    log.warn('Removing docs is not supported via remove command. Delete from your repo directly.');
 
     return [];
   }

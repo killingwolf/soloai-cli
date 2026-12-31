@@ -103,8 +103,8 @@ describe('soloai doctor CLI (e2e)', () => {
     const output = `${result.stdout}${result.stderr}`;
 
     expect(result.status, output).toBe(0);
-    expect(output).toContain('Team repo exists locally');
-    expect(output).toContain('Team config (soloai.yaml) is valid');
+    expect(output).toContain('Repo exists locally');
+    expect(output).toContain('Config (soloai.yaml) is valid');
     expect(output).toContain('soloai hooks in claude settings');
     expect(output).toContain('Env variables injected in shell profile');
     expect(output).toContain('All checks passed!');
@@ -167,7 +167,7 @@ describe('soloai doctor CLI (e2e)', () => {
     const hookCheck = report.checks.find((c) => c.name === 'soloai hooks in claude settings');
     expect(hookCheck?.ok).toBe(false);
     expect(hookCheck?.fix).toContain('soloai hooks inject');
-    expect(report.checks.some((c) => c.name === 'Team repo exists locally' && c.ok)).toBe(true);
+    expect(report.checks.some((c) => c.name === 'Repo exists locally' && c.ok)).toBe(true);
   });
 
   it('tells the member to fix a hook file soloai will not rewrite, not to run hooks inject', () => {

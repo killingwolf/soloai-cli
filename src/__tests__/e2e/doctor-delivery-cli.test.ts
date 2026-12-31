@@ -329,7 +329,7 @@ describe('soloai doctor delivery checks (e2e)', () => {
     const report = runDoctor({ opencode: opencodeV1 });
 
     expect(check(report, 'Rules delivered to opencode').ok).toBe(true);
-    const active = check(report, 'Team rules are active in opencode');
+    const active = check(report, 'Rules are active in opencode');
     expect(active.ok).toBe(false);
     expect(active.fix).toContain('inert');
 

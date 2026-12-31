@@ -199,7 +199,7 @@ export const TEAM_HOOK_ENTRIES: LayeredEntryType<HooksFileEntry, TeamHookDefinit
     // A soloai- name only replaces a default (#1787, common rule 5), at the root, as builtin: overrides apply to the
     // whole team; defaultHookReplacements reads it there.
     if (DefaultFolders.isName('hooks', name)) {
-      return { kind: 'skipped', note: namespace === null ? null : `${folderPath} is refused, and soloai's default stays in force: a default hook is replaced at the root of the team repo only. Move it to hooks/${name}/` };
+      return { kind: 'skipped', note: namespace === null ? null : `${folderPath} is refused, and soloai's default stays in force: a default hook is replaced at the root of your repo only. Move it to hooks/${name}/` };
     }
 
     if (name.startsWith('soloai-')) {
@@ -492,7 +492,7 @@ export async function resolveTeamHooks(
   const replacements = await defaultHookReplacements(localConfig);
 
   if (areTeamHooksDisabled()) {
-    if (hooks.length > 0) log.warn(`Team hooks disabled (SOLOAI_HOOKS_DISABLED) — skipping ${hooks.length} team hook(s)`);
+    if (hooks.length > 0) log.warn(`SoloAI hooks disabled (SOLOAI_HOOKS_DISABLED) — skipping ${hooks.length} hook(s)`);
 
     return { ok: true, defs: [], folders: replacements, builtin };
   }
@@ -503,12 +503,12 @@ export async function resolveTeamHooks(
     const dropped = before - hooks.length;
 
     if (dropped > 0) {
-      log.warn(`Skipped ${dropped} team hook(s) whose command is neither in a hook folder through \${SOLOAI_HOOK_DIR} nor under ~/.soloai/team-scripts/ (sharing.hooks.requireTeamScripts)`);
+      log.warn(`Skipped ${dropped} hook(s) whose command is neither in a hook folder through \${SOLOAI_HOOK_DIR} nor under ~/.soloai/team-scripts/ (sharing.hooks.requireTeamScripts)`);
     }
   }
 
   if (opts.auto && !(sharing.autoApply ?? true) && hooks.length > 0) {
-    log.info(`${hooks.length} team hook(s) pending — run 'soloai hooks inject' to apply (sharing.hooks.autoApply=false):`);
+    log.info(`${hooks.length} hook(s) pending — run 'soloai hooks inject' to apply (sharing.hooks.autoApply=false):`);
 
     for (const { def } of hooks) log.info(`  [${def.key}] ${def.command}`);
 
@@ -521,8 +521,8 @@ export async function resolveTeamHooks(
     // A preview must not claim the hooks were applied: `pull --dry-run` resolves
     // them only to report what a real pull would write (#822).
     log.info(opts.preview
-      ? `Would apply ${defs.length} team hook(s):`
-      : `Applying ${defs.length} team hook(s):`);
+      ? `Would apply ${defs.length} hook(s):`
+      : `Applying ${defs.length} hook(s):`);
 
     for (const d of defs) log.info(`  [${d.key}] ${d.command}`);
   }
@@ -589,7 +589,7 @@ export class HooksHandler extends ResourceHandler {
   }
 
   async removeItem(_name: string, _teamConfig: SoloaiConfig, _localConfig: LocalConfig): Promise<string[]> {
-    log.warn('Edit hooks/hooks.yaml in the team repo to manage team hooks.');
+    log.warn('Edit hooks/hooks.yaml in your repo to manage hooks.');
 
     return [];
   }

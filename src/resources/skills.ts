@@ -71,7 +71,7 @@ export function codexSkillConflictLine(skillName: string, configuredSkillsPath: 
   const configured = path.posix.join(configuredSkillsPath, skillName);
 
   return `Codex skill conflict for ${skillName}: ${shared} is not soloai's, so it was left alone; `
-    + `the team skill is in ${configured}. Codex now sees two skills named ${skillName}.`;
+    + `the repo skill is in ${configured}. Codex now sees two skills named ${skillName}.`;
 }
 
 /**
@@ -449,7 +449,7 @@ export async function readTeamSkills(repoPath: string): Promise<TeamSkillsRead> 
     diagnostics.push({
       kind: 'invalid',
       path: second.source.path,
-      message: `${first.source.path} and ${second.source.path} both define the skill ${first.name}, so neither is delivered. Remove one of them in the team repo.`,
+      message: `${first.source.path} and ${second.source.path} both define the skill ${first.name}, so neither is delivered. Remove one of them in your repo.`,
     });
   }
 
@@ -708,7 +708,7 @@ function warnUnprovenOrigin(
   const holders = copies.map((copy) => path.relative(repoPath, copy.dir).split(path.sep).join('/')).join(' and ');
   warnOnce(
     `[skills] Skipped ${name}${sourcePath ? ` at ${sourcePath}` : ''}: soloai delivered this copy, but its record matches `
-    + `${copies.length === 0 ? 'no current team skill' : copies.length === 1 ? `no version of ${holders}` : `no single one of ${holders}`}, `
+    + `${copies.length === 0 ? 'no current repo skill' : copies.length === 1 ? `no version of ${holders}` : `no single one of ${holders}`}, `
     + 'so push cannot prove where it came from. To send the edit as a new skill, copy it under a new name and push that.',
   );
 }
@@ -721,7 +721,7 @@ function warnUnprovenOrigin(
 function warnOutOfScope(name: string, copies: readonly { dir: string }[], repoPath: string): void {
   const holders = copies.map((copy) => path.relative(repoPath, copy.dir).split(path.sep).join('/')).join(', ');
   warnOnce(
-    `[skills] Skipped ${name}: the team keeps a skill of this name only outside your active namespaces (${holders}). `
+    `[skills] Skipped ${name}: the repo keeps a skill of this name only outside your active namespaces (${holders}). `
     + 'Rename yours to share it, or run `soloai projects set <id>` or `soloai roles set <role>` if it is that skill.',
   );
 }
@@ -834,7 +834,7 @@ async function removeLeftoverVersionFiles(
     if (!leftover) {
       if (versions.length === 0 || (delivered !== undefined && recorded === undefined)) continue;
       log.warn(
-        `Kept ${installed}: another team version of this skill has a file at that path with different content, `
+        `Kept ${installed}: another repo version of this skill has a file at that path with different content, `
         + 'so it may be yours or an edited copy. Delete it if you do not need it.',
       );
       continue;
@@ -1094,7 +1094,7 @@ async function pushSkillFile(item: ResourceItem, dest: string): Promise<void> {
   if (others.length > 0) {
     log.warn(
       `[skills] Pushed only SKILL.md of ${item.name}: ${item.relativePath} is a skill kept as one file, so ${others.join(', ')} stayed out. `
-      + `To share them, turn it into the folder ${item.relativePath.slice(0, -'.md'.length)}/ in the team repo.`,
+      + `To share them, turn it into the folder ${item.relativePath.slice(0, -'.md'.length)}/ in your repo.`,
     );
   }
 
@@ -1202,7 +1202,7 @@ export class SkillsHandler extends ResourceHandler {
             .split(path.sep).join('/')).join(', ');
 
           warnOnce(
-            `[skills] Skipped ${dir}: the team has several skills with this name (${holders}), `
+            `[skills] Skipped ${dir}: the repo has several skills with this name (${holders}), `
             + 'and no delivery record proves which one this copy came from. '
             + `Run \`soloai push --skill ${localDirPath} --role <ns>\` to name the destination.`,
           );
@@ -1265,7 +1265,7 @@ export class SkillsHandler extends ResourceHandler {
           const relative = (copies: readonly { dir: string }[]): string => copies
             .map((copy) => path.relative(localConfig.repo.localPath, copy.dir).split(path.sep).join('/')).join(', ');
 
-          warnOnce(`[skills] ${dir}: ${relative(destination.diverged)} changed on the team since this copy was delivered, `
+          warnOnce(`[skills] ${dir}: ${relative(destination.diverged)} changed in the repo since this copy was delivered, `
             + `so the edit goes to ${relative(destination.teamSkills)} only. Bring it over by hand if it applies there too.`);
         }
 
@@ -1298,7 +1298,7 @@ export class SkillsHandler extends ResourceHandler {
               && await isPastSkillVersion(localConfig.repo.localPath, localConfig.projectRoot, localDirPath, teamDirPath, teamRelDir)) {
               log.warn(
                 `[skills] Skipped ${dir}: ${path.relative(resolveBaseDir(localConfig), localDirPath)} is an older `
-                + `version of ${teamRelDir}, which has changed on the team since. `
+                + `version of ${teamRelDir}, which has changed in the repo since. `
                 + 'Copy the current files over it (or delete it) before editing.',
               );
               continue;
@@ -1394,7 +1394,7 @@ export class SkillsHandler extends ResourceHandler {
     if (TeamSkillSource.isFile(dest)) return pushSkillFile(item, dest);
     // A link in the member's skill stays theirs: soloai never puts links in the team repo (#993).
     await copyDir(item.sourcePath, dest, (link) => {
-      log.warn(`Skipped ${link} in ${item.relativePath}: soloai does not push links to the team repo.`);
+      log.warn(`Skipped ${link} in ${item.relativePath}: soloai does not push links to the repo.`);
     });
     const sourceFiles = new Set(await listFilesRecursive(item.sourcePath));
     const teamFiles = await listFilesRecursive(dest);
@@ -1547,7 +1547,7 @@ export class SkillsHandler extends ResourceHandler {
 
         if (e instanceof NotRegularFileError && !path.relative(item.sourcePath, e.file).startsWith('..')) {
           // copyDir refused an entry of the team's folder before writing anything: a copy an earlier pull delivered stays whole.
-          const message = `Skipped skill ${item.name} for ${tool}: ${e.message}. Nothing of it was copied; a copy an earlier pull delivered stays as it was. Remove that file from the team checkout, then run \`soloai pull --force\`.`;
+          const message = `Skipped skill ${item.name} for ${tool}: ${e.message}. Nothing of it was copied; a copy an earlier pull delivered stays as it was. Remove that file from the repo checkout, then run \`soloai pull --force\`.`;
           log.warn(message);
           log.persist(message);
         } else {

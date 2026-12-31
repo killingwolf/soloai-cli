@@ -42,7 +42,7 @@ it.for(['node-22', 'nodejs'])('doctor accepts a live launcher installed through 
     const ready = () => {
       const run = cli(second, 'doctor', '--json');
       const report = JSON.parse(run.stdout) as { checks: Array<{ name: string; ok: boolean }> };
-      return report.checks.find(check => check.name.startsWith('pi adds the team instructions'))?.ok;
+      return report.checks.find(check => check.name.startsWith('pi adds SoloAI instructions'))?.ok;
     };
     expect(ready()).toBe(true);
     expect(fs.readFileSync(file, 'utf8')).toBe(before);

@@ -323,7 +323,7 @@ export class AgentsHandler extends ResourceHandler {
       const retired = placedResourcePath(state.retiredPlacedAgents, 'agents', stem);
 
       if (!retired || placedResourcePath(placedAgents, 'agents', stem)) return false;
-      log.warn(`[agents] ${stem} was removed from the team at ${retired}; its remaining copies are not new agents. `
+      log.warn(`[agents] ${stem} was removed from the repo at ${retired}; its remaining copies are not new agents. `
         + `After updating the checkout, edit the restored .soloai/${retired} source directly; keep the old copies as backups.`);
 
       return true;
@@ -394,7 +394,7 @@ export class AgentsHandler extends ResourceHandler {
                   directItems.push({ name: stem, type: 'agents', sourcePath: activePath,
                     relativePath: placed, status: 'modified', namespace: placed.split('/')[1],
                     skipReason: `${path.relative(localConfig.projectRoot, activePath)} is an older version of ${placed}, `
-                      + 'which has changed on the team since. Copy the current file over it (or delete it) before editing.' });
+                      + 'which has changed in the repo since. Copy the current file over it (or delete it) before editing.' });
                   directStems.add(stem);
                   continue;
                 }
@@ -575,7 +575,7 @@ export class AgentsHandler extends ResourceHandler {
         const taken = `agents/${requestedNamespace ? requestedNamespace + '/' : ''}${stem}${inRequested.ext}`;
         items.push({ name: stem, type: 'agents', sourcePath: teamAgentsDir,
           relativePath: taken, status: 'new', namespace: requestedNamespace,
-          skipReason: `Agent "${stem}" cannot be placed: ${taken} already exists in the team repo and was never `
+          skipReason: `Agent "${stem}" cannot be placed: ${taken} already exists in the repo and was never `
             + 'delivered here, so this local copy is not an edit of it and pushing would overwrite it. '
             + 'Activate that namespace and pull to edit the existing one, rename yours, or pick another namespace with --role <ns>.' });
         continue;
@@ -1433,7 +1433,7 @@ export class AgentsHandler extends ResourceHandler {
         const recordedRender = recorded ? await this.renderedForTool(item, target, aliases, teamConfig, localConfig, recorded) : null;
 
         if (current !== expected.content && current !== recordedRender?.content) {
-          log.warn(`[${installScopeName(localConfig.scope)}] Kept agent "${item.name}" (${tool}): it differs from the team source ${item.relativePath}. Back it up, then delete it manually.`);
+          log.warn(`[${installScopeName(localConfig.scope)}] Kept agent "${item.name}" (${tool}): it differs from the repo source ${item.relativePath}. Back it up, then delete it manually.`);
           continue;
         }
 
@@ -2150,7 +2150,7 @@ async function recordedAgentMovedOn(repoPath: string, relPath: string, bases: re
 }
 
 function staleRecordedAgentReason(stem: string, relPath: string): string {
-  return `Agent "${stem}" (${relPath}) changed on the team since this checkout last synced it, `
+  return `Agent "${stem}" (${relPath}) changed in the repo since this checkout last synced it, `
     + 'so pushing your copy would overwrite that change. `soloai pull` keeps a copy you changed, '
     + 'so copy your edit aside, delete your copy, run `soloai pull --force`, reapply the edit, and push again.';
 }

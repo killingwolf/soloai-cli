@@ -220,7 +220,7 @@ describe('doctor checks the hook or extension that adds the project rules (#946)
   const ZCODE = 'The soloai SessionStart hook is registered and enabled for zcode';
   const DELIVERS = 'The soloai SessionStart hook for zcode returns its reply to the session';
   const DSH = 'Project rules reach dsh through its session-start hook';
-  const PI = 'pi adds the team instructions and rules to its prompt';
+  const PI = 'pi adds SoloAI instructions and rules to its prompt';
 
   it('zcode: measures the project rules reply in UTF-8 bytes against the configured stdout cap', async () => {
     await reconcileHooks(zcodeConfig(), 'zcode');
@@ -402,7 +402,7 @@ describe('doctor checks the hook or extension that adds the project rules (#946)
 
     const failing = (await find(['pi'], PI))!;
     expect(await failing.check()).toBe(false);
-    expect(failing.fix).toContain('get no team instructions or rules');
+    expect(failing.fix).toContain('get no SoloAI instructions or rules');
 
     await injectPiHooks();
     expect(await (await find(['pi'], PI))!.check()).toBe(true);

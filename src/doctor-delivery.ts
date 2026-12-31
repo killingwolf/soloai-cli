@@ -291,7 +291,7 @@ function unresolvableCheck(type: 'skills' | 'rules' | 'agents' | 'instructions' 
     name: `${noun} to deliver can be resolved`,
     source: 'local',
     check: async () => false,
-    fix: `${reason}. Until the team repo is fixed, pull cannot sync ${type} for this role.`,
+    fix: `${reason}. Until the repo is fixed, pull cannot sync ${type} for this role.`,
   }];
 }
 
@@ -314,10 +314,10 @@ export function toolPathsDroppedKeyNotes(ctx: DoctorContext): string[] {
     ['settings', 'hook reconciliation silently skips the tool'],
     ['skills', 'no skills are delivered to it'],
     ['rules', 'no rules are delivered to it'],
-    ['claudemd', 'the team rules have no instructions file to inline into'],
+    ['claudemd', 'the rules have no instructions file to inline into'],
     ['agents', 'no agents are delivered to it'],
-    ['mcp', 'team MCP servers are not written to its user config'],
-    ['mcpProject', 'team MCP servers are not written to its project config'],
+    ['mcp', 'MCP servers are not written to its user config'],
+    ['mcpProject', 'MCP servers are not written to its project config'],
   ]);
 
   const notes: string[] = [];
@@ -403,7 +403,7 @@ export async function buildDeliveryChecks(ctx: DoctorContext): Promise<Check[]> 
       const where = await locate(tool, 'skills', install);
 
       if (where.channel !== 'files') continue;
-      gated.push(...await readGateChecks(where.readGates, { summary: `${dir} holds team skills (${nameList(names)})`, noun: 'skills', names }));
+      gated.push(...await readGateChecks(where.readGates, { summary: `${dir} holds SoloAI skills (${nameList(names)})`, noun: 'skills', names }));
     }
   }
 
@@ -414,8 +414,8 @@ export async function buildDeliveryChecks(ctx: DoctorContext): Promise<Check[]> 
     fix: `In ${tool}, ${describeProblems(delivery.problems, labels)}.`
       + (delivery.problems.has(labels[0]) || delivery.problems.has(labels[1])
         ? ' Run `soloai pull --force`: '
-          + 'a plain pull skips a scope whose team repo has not changed, so it cannot restore this. '
-          + 'If a skill stays unreadable, fix its SKILL.md in the team repo — the '
+          + 'a plain pull skips a scope whose repo has not changed, so it cannot restore this. '
+          + 'If a skill stays unreadable, fix its SKILL.md in your repo — the '
           + 'frontmatter needs a `name` matching the directory, or the agent never '
           + 'discovers it.'
         : '')
@@ -540,7 +540,7 @@ async function moveFix({ tool, own, writes, wrote, members, workspaceHeld }: {
   const { BUILTIN_SKILL_NAMES } = await import('./cli-skill-names.js');
   const reasons = [...members];
 
-  if (workspaceHeld.length > 0) reasons.push(`This workspace holds back ${workspaceHeld.join(', ')}: its members deliver different copies. Make the copies equal in the team repo, or rename one.`);
+  if (workspaceHeld.length > 0) reasons.push(`This workspace holds back ${workspaceHeld.join(', ')}: its members deliver different copies. Make the copies equal in your repo, or rename one.`);
 
   for (const name of BUILTIN_SKILL_NAMES) {
     const deployed = await Promise.all(writes.map((dir) => pathExists(path.join(dir, name, 'SKILL.md'))));
@@ -849,21 +849,21 @@ export async function buildRulesDeliveryChecks(ctx: DoctorContext): Promise<Chec
       // filename carries a per-tool extension the reader would have to derive.
       // A copy there is inert whatever its state, so only the entry is worth fixing.
       fix: unread
-        ? `${unread.why}, but the team soloai.yaml's toolPaths.${delivery.tool} entry still sends the rules to `
-          + `${rulesDir}: a team entry replaces soloai's default for ${delivery.tool} whole, so ${delivery.tool} gets `
-          + `none of the rules copied there. In the team soloai.yaml, ${unread.toolPathsFix}, then run \`soloai pull\`.`
+        ? `${unread.why}, but soloai.yaml's toolPaths.${delivery.tool} entry still sends the rules to `
+          + `${rulesDir}: a custom entry replaces soloai's default for ${delivery.tool} whole, so ${delivery.tool} gets `
+          + `none of the rules copied there. In soloai.yaml, ${unread.toolPathsFix}, then run \`soloai pull\`.`
         : `In ${delivery.dir}, ${problems}. `
           + (delivery.problems.has(FLAT_NAME_TAKEN)
             ? `${tool} reads only the top level of that directory, so a rule not written there never reaches it: `
-              + 'rename one of them in the team repo; `soloai pull` names the rules that share the file. '
+              + 'rename one of them in your repo; `soloai pull` names the rules that share the file. '
             : '')
           + (restore
-            ? 'Run `soloai pull --force`: a plain pull skips a scope whose team repo has not changed, '
+            ? 'Run `soloai pull --force`: a plain pull skips a scope whose repo has not changed, '
               + 'so it cannot restore a missing copy or one soloai has no record of writing. '
             : '')
           + (delivery.problems.has(RECORDED_OLDER_RULE)
             ? 'Run `soloai pull` to rewrite a copy that still holds what soloai recorded writing: it re-renders '
-              + 'one even when the team repo has not changed. '
+              + 'one even when the repo has not changed. '
             : '')
           + `${olderRuleCopyMeaning(delivery.tool)}${changedByYouFix(delivery)}${membersOwnFix(memberLines, delivery)}`,
     });
@@ -876,21 +876,21 @@ export async function buildRulesDeliveryChecks(ctx: DoctorContext): Promise<Chec
 const RECORDED_OLDER_RULE = 'delivered in an older render soloai recorded';
 
 /** A namespaced rule a tool reading only the top of its rules directory gets no file for. */
-const FLAT_NAME_TAKEN = 'not written, as another team rule has its flat name';
+const FLAT_NAME_TAKEN = 'not written, as another rule has its flat name';
 
 /** What a rule copy "delivered from an older copy" means for `tool`, in its own format. */
 function olderRuleCopyMeaning(tool: string): string {
   const fields = ruleFormatForTool(tool)?.scopeFields ?? [];
 
   if (fields.length === 0) {
-    return `An older copy is one whose bytes are no longer the team \`.md\`, which ${tool} gets verbatim.`;
+    return `An older copy is one whose bytes are no longer the repo \`.md\`, which ${tool} gets verbatim.`;
   }
 
   const named = fields.map((field) => `\`${field}\``);
 
   return `An older copy is one whose bytes are no longer what soloai renders for ${tool}, frontmatter included: `
     + `one whose ${named.slice(0, -1).join(', ')}${named.length > 1 ? ' or ' : ''}${named[named.length - 1]} drifted `
-    + 'from the team `.md` applies to the wrong files while looking perfectly well-formed.';
+    + 'from the repo `.md` applies to the wrong files while looking perfectly well-formed.';
 }
 
 /**
@@ -943,7 +943,7 @@ async function buildRulesActivationChecks(ctx: DoctorContext, items: ResourceIte
   const checks: Check[] = [];
 
   const opencode = await handler.opencodeInstructionsTarget(teamConfig, localConfig, items);
-  const opencodeV2 = opencode === null ? null : await opencodeV2PluginCheck(ctx, 'Team rules are active in opencode', 'the team rules');
+  const opencodeV2 = opencode === null ? null : await opencodeV2PluginCheck(ctx, 'Rules are active in opencode', 'SoloAI rules');
 
   if (opencodeV2) {
     checks.push(opencodeV2);
@@ -966,7 +966,7 @@ async function buildRulesActivationChecks(ctx: DoctorContext, items: ResourceIte
     // Pull sets these globs even when the team repo has not moved (#946).
     const rerun = 'Run `soloai pull`.';
     checks.push({
-      name: 'Team rules are active in opencode',
+      name: 'Rules are active in opencode',
       source: 'local',
       check: async () => instructions !== null && missing.length === 0 && stale.length === 0,
       fix: instructions === null
@@ -976,16 +976,16 @@ async function buildRulesActivationChecks(ctx: DoctorContext, items: ResourceIte
         : [
           ...(missing.length > 0
             ? [`${opencode.configFile} does not list ${quoted(missing)} under \`instructions\`. `
-              + 'OpenCode does not scan a rules directory, so every team rule delivered there is '
+              + 'OpenCode does not scan a rules directory, so every rule delivered there is '
               + 'inert until a glob references it.']
             : []),
           ...(relativeStale.length > 0
             ? [`${opencode.configFile} still lists ${quoted(relativeStale)}, which soloai no longer writes. `
               + 'OpenCode resolves a relative entry from the session\'s working directory, so it loads '
-              + 'that directory\'s rules instead of the team rules.']
+              + 'that directory\'s rules instead of SoloAI rules.']
             : []),
           ...(namespaceStale.length > 0
-            ? [`${opencode.configFile} still lists ${quoted(namespaceStale)}, for team rules that `
+            ? [`${opencode.configFile} still lists ${quoted(namespaceStale)}, for rules that `
               + 'no longer reach this scope, so OpenCode loads whatever copy is left there.']
             : []),
           rerun,
@@ -1006,13 +1006,13 @@ async function buildRulesActivationChecks(ctx: DoctorContext, items: ResourceIte
     const expected = await inlinedRulesText(items, { teamConfig, localConfig });
     const delivered = await readSoulRules(soul);
     checks.push({
-      name: 'Team rules are inlined in Hermes SOUL.md',
+      name: 'Rules are inlined in Hermes SOUL.md',
       source: 'local',
       check: async () => (items.length === 0 && delivered === null) || delivered === expected.trim(),
       fix: delivered === null
         ? `${soul} carries no soloai rules block, so Hermes reads none of the `
-          + 'team rules. Run `soloai pull` to restore it.'
-        : `The soloai block in ${soul} is not what the team rules inline to: `
+          + 'SoloAI rules. Run `soloai pull` to restore it.'
+        : `The soloai block in ${soul} is not what the rules inline to: `
           + 'Hermes reads standing instructions from this file rather than a rules directory, '
           + 'so a stale block is a stale rule set. Run `soloai pull` to rewrite it.',
     });
@@ -1065,25 +1065,25 @@ async function buildCursorUserRulesHookChecks(ctx: DoctorContext): Promise<Check
   const fits = text.length <= CURSOR_HOOK_CONTEXT_LIMIT;
 
   const why = `Cursor loads ${rulesDir.path} only in a workspace under the home directory; `
-    + 'elsewhere the soloai sessionStart hook adds the team rules and instructions';
+    + 'elsewhere the soloai sessionStart hook adds SoloAI rules and instructions';
 
   const fix = read.kind === 'invalid'
     ? `${why}, but ${file} does not parse (${read.error}), so Cursor runs no hooks from it and those workspaces `
       + 'get none of them. Fix the file by hand (soloai does not rewrite a file it cannot parse), then run '
       + '`soloai hooks inject`.'
     : !registered && disabledByTeam
-      ? `${why}, but the team's hooks/hooks.yaml lists \`Hook dispatch session-start\` under \`builtin.disabled\`, so `
-        + `${file} registers none and those workspaces get none of them. Ask the team to remove that entry, then run `
+      ? `${why}, but hooks/hooks.yaml lists \`Hook dispatch session-start\` under \`builtin.disabled\`, so `
+        + `${file} registers none and those workspaces get none of them. Remove that entry from hooks/hooks.yaml, then run `
         + '`soloai hooks inject`.'
       : !registered
         ? `${why}, but ${file} registers no soloai sessionStart hook for Cursor, so those workspaces get none of them. `
           + 'Run `soloai hooks inject` to rewrite it.'
         : `${why}, but they are ${text.length} characters, over Cursor's ${CURSOR_HOOK_CONTEXT_LIMIT}-character limit `
-          + 'for hook context, so soloai leaves them out and those workspaces get none of them. Shorten the team rules, '
+          + 'for hook context, so soloai leaves them out and those workspaces get none of them. Shorten the rules, '
           + 'culture.md or the claudemd/ files for this scope.';
 
   const checks: Check[] = [{
-    name: 'Team rules reach Cursor workspaces outside the home directory',
+    name: 'Rules reach Cursor workspaces outside the home directory',
     source: 'local',
     check: async () => registered && fits,
     fix,
@@ -1098,13 +1098,13 @@ async function buildCursorUserRulesHookChecks(ctx: DoctorContext): Promise<Check
   const envText = !textReply.success ? '' : String(JSON.parse(textReply.data)?.hookSpecificOutput?.additionalContext ?? '');
   const length = (envText === '' ? text : `${text}\n${envText}`).trim().length;
   checks.push({
-    name: 'Team rules and the team env hint fit one Cursor hook reply',
+    name: 'Rules and the env hint fit one Cursor hook reply',
     source: 'local',
     informational: true,
     check: async () => length <= CURSOR_HOOK_CONTEXT_LIMIT,
-    fix: `In a Cursor workspace outside the home directory the team rules (${text.length} characters) and the team env `
+    fix: `In a Cursor workspace outside the home directory the rules (${text.length} characters) and the env `
       + `hint (${envText.length}) make ${length} characters, over Cursor's ${CURSOR_HOOK_CONTEXT_LIMIT}-character limit `
-      + 'for hook context, so soloai keeps the env hint and leaves the rules out. Shorten the team rules, culture.md, '
+      + 'for hook context, so soloai keeps the env hint and leaves the rules out. Shorten the rules, culture.md, '
       + 'the claudemd/ files or the env variable descriptions for this scope.',
   });
 
@@ -1239,13 +1239,13 @@ async function buildProjectRulesHookChecks(ctx: DoctorContext): Promise<Check[]>
       check: async () => registered && enabled,
       fix: read.kind === 'invalid'
         ? `${file} is not valid JSON (${read.error}), so ZCode reads no hooks from it: the soloai SessionStart hook `
-          + 'is neither registered nor enabled, and sessions in this project get none of the team rules. Fix the file '
+          + 'is neither registered nor enabled, and sessions in this project get none of the rules. Fix the file '
           + 'by hand (soloai does not rewrite a file it cannot parse), then run `soloai hooks inject`.'
         : !registered
-          ? `${file} registers no soloai SessionStart hook, so sessions in this project get none of the team rules: `
+          ? `${file} registers no soloai SessionStart hook, so sessions in this project get none of the rules: `
             + `ZCode runs only the hooks in this file, none from a project. ${inject}`
           : `${file} sets hooks.enabled to something other than true, so ZCode runs none of the hooks it registers, `
-            + 'and sessions in this project get none of the team rules. Run `soloai hooks inject`, which turns them on.',
+            + 'and sessions in this project get none of the rules. Run `soloai hooks inject`, which turns them on.',
     });
     // Registration is not delivery: nothing below is worth probing until the
     // entry is there and turned on, and while it is not, the check above
@@ -1279,7 +1279,7 @@ async function buildProjectRulesHookChecks(ctx: DoctorContext): Promise<Check[]>
         check: async () => zcodeEntryCarriesItsReply(entry),
         fix: `${file} registers the soloai SessionStart hook and turns hooks on, but running that entry's own `
           + 'command handed back nothing where the dispatch should have answered (or lost its exit status), so a '
-          + 'session would start with none of the team rules while registration still looks healthy (#1030). On '
+          + 'session would start with none of the rules while registration still looks healthy (#1030). On '
           + `Windows the entry goes through the Node launcher beside this file. ${inject} If it keeps failing, `
           + "the entry's launch command cannot run in this shell.",
       });
@@ -1313,7 +1313,7 @@ async function buildProjectRulesHookChecks(ctx: DoctorContext): Promise<Check[]>
       source: 'local',
       check: async () => broken.length === 0,
       fix: `${broken.join(' and ')} ${broken.length === 1 ? 'is' : 'are'} missing or out of date, so DeepSeek Harness `
-        + 'sessions in this project get none of the team rules. Run `soloai hooks inject` to rewrite '
+        + 'sessions in this project get none of the rules. Run `soloai hooks inject` to rewrite '
         + `${broken.length === 1 ? 'it' : 'them'}.`,
     });
   }
@@ -1413,7 +1413,7 @@ async function buildUserRulesFileChecks(ctx: DoctorContext, items: ResourceItem[
 
     if (codexFamily && expected !== null && await isReadableFile(override)) {
       problems.push(`${override} exists, so Codex reads it instead of ${file} and never sees the `
-        + 'team rules. Move its content into AGENTS.md, or delete it.');
+        + 'SoloAI rules. Move its content into AGENTS.md, or delete it.');
     }
 
     checks.push({ name, source: 'local', check: async () => problems.length === 0, fix: problems.join(' ') });
@@ -1523,7 +1523,7 @@ export async function buildAgentsDeliveryChecks(ctx: DoctorContext): Promise<Che
         `In ${delivery.dir}, ${describeProblems(delivery.problems, agentLabels)}.`,
         ...(modelChanged ? ['A plain `soloai pull` redeploys an agent whose model changed.'] : []),
         ...(restoredByForce
-          ? [`${modelChanged ? 'For the rest, run' : 'Run'} \`soloai pull --force\`: a plain pull skips a scope whose team repo `
+          ? [`${modelChanged ? 'For the rest, run' : 'Run'} \`soloai pull --force\`: a plain pull skips a scope whose repo `
             + 'has not changed, so it cannot restore this.']
           : []),
       ].join(' ') + changedByYouFix(delivery) + membersOwnFix(memberLines, delivery),
@@ -1536,10 +1536,10 @@ export async function buildAgentsDeliveryChecks(ctx: DoctorContext): Promise<Che
   // fail to render would report nothing at all.
   if (rejections.length > 0) {
     checks.push({
-      name: 'Every team agent loads in the tools it targets',
+      name: 'Every agent loads in the tools it targets',
       source: 'local',
       check: async () => false,
-      fix: `Pull gives these agents no copy, since the tool would not load them. ${rejections.map(({ name, tool, reason }) => `${name} for ${tool}: ${reason}`).join(' ')} Fix the agent in the team repo.`,
+      fix: `Pull gives these agents no copy, since the tool would not load them. ${rejections.map(({ name, tool, reason }) => `${name} for ${tool}: ${reason}`).join(' ')} Fix the agent in your repo.`,
     });
   }
 
@@ -1547,7 +1547,7 @@ export async function buildAgentsDeliveryChecks(ctx: DoctorContext): Promise<Che
 
   if (unreachable.length > 0 && agentTools.length > 0) {
     checks.push({
-      name: 'Every team agent reaches a tool',
+      name: 'Every agent reaches a tool',
       source: 'local',
       check: async () => false,
       fix: `${nameList(unreachable)} render for no installed tool. Either the spec does not `
@@ -1582,7 +1582,7 @@ async function agentsTrustChecks(ctx: DoctorContext, handler: ResourceHandler, i
     }
 
     if (names.length === 0) continue;
-    checks.push(...await readGateChecks(where.readGates, { summary: `${own} holds team agents (${nameList(names)})`, noun: 'agents', names }));
+    checks.push(...await readGateChecks(where.readGates, { summary: `${own} holds SoloAI agents (${nameList(names)})`, noun: 'agents', names }));
   }
 
   return checks;
@@ -1825,7 +1825,7 @@ export async function buildMcpDeliveryChecks(ctx: DoctorContext): Promise<Check[
   if (team.kind === 'none') return [];
 
   if (team.kind === 'unreadable') {
-    return [{ name: 'Team MCP servers can be read', source: 'local', check: async () => false, fix: team.fix }];
+    return [{ name: 'MCP servers can be read', source: 'local', check: async () => false, fix: team.fix }];
   }
 
   const { teamConfig, teamDefs, targets } = team;
@@ -1883,7 +1883,7 @@ export async function buildMcpDeliveryChecks(ctx: DoctorContext): Promise<Check[
       } else {
         if (absent.length > 0) problems.push(`not injected: ${nameList(absent)}`);
 
-        if (foreign.length > 0) problems.push(`not the team's definition: ${nameList(foreign)}`);
+        if (foreign.length > 0) problems.push(`not the repo's definition: ${nameList(foreign)}`);
       }
     }
 
@@ -1902,7 +1902,7 @@ export async function buildMcpDeliveryChecks(ctx: DoctorContext): Promise<Check[
         source: 'local',
         check: async () => sse.length === 0,
         fix: `In ${target.file}, ${nameList(sse)} ${sse.length === 1 ? 'uses' : 'use'} the sse transport, which Muse Code rejects, `
-          + 'so it loads no MCP server at all. If the server speaks streamable HTTP, set `transport: http` for it in the team\'s '
+          + 'so it loads no MCP server at all. If the server speaks streamable HTTP, set `transport: http` for it in the repo\'s '
           + 'mcp.yaml and run `soloai pull`. Otherwise Muse Code has no MCP servers while this file holds it.',
       });
     }
@@ -1932,8 +1932,8 @@ export async function buildMcpDeliveryChecks(ctx: DoctorContext): Promise<Check[
       // `soloai skill exclude` is the documented way to keep a server of one's own under a team name (#1746): `pull` skips
       // it by name, and doctor stops reporting it, so a member whose setup differs deliberately goes green without
       // overwriting either side.
-      ...member.length > 0 ? [`Or run \`soloai skill exclude add ${member.join(' ')}\` to keep yours and stop delivering the team's, `
-        + 'or `soloai mcp inject --force` to replace yours with the team\'s.'] : []];
+      ...member.length > 0 ? [`Or run \`soloai skill exclude add ${member.join(' ')}\` to keep yours and stop delivering soloai's, `
+        + 'or `soloai mcp inject --force` to replace yours with soloai\'s.'] : []];
 
     checks.push({
       name: `MCP servers delivered to ${mcpTargetAgent(target)}`,
@@ -2111,7 +2111,7 @@ export async function buildMcpReadGateChecks(ctx: DoctorContext): Promise<Check[
       .filter((name) => installed?.has(name));
 
     if (names.length === 0) continue;
-    checks.push(...await readGateChecks(where.readGates, { summary: `${target.file} holds team MCP servers (${nameList(names)})`, noun: 'MCP servers', names }));
+    checks.push(...await readGateChecks(where.readGates, { summary: `${target.file} holds SoloAI MCP servers (${nameList(names)})`, noun: 'MCP servers', names }));
   }
 
   return checks;
@@ -2249,7 +2249,7 @@ export async function buildEntryScopeKeyCheck(ctx: DoctorContext): Promise<Check
   if (messages.length === 0) return [];
 
   return [{
-    name: 'Team env, hooks and MCP entries have no per-entry key to fix',
+    name: 'Env, hooks and MCP entries have no per-entry key to fix',
     source: 'local',
     informational: true,
     check: async () => false,
@@ -2314,7 +2314,7 @@ export function buildSecretValuesCheck(ctx: DoctorContext): Check[] {
   const unreadable = [teamEnv.secrets, teamEnv.variableValues].find((values) => values.kind === 'store-unreadable');
 
   return [{
-    name: 'Your team secret values can be read',
+    name: 'Your secret values can be read',
     source: 'local',
     check: async () => unreadable === undefined,
     fix: unreadable?.kind === 'store-unreadable' ? unreadable.reason : undefined,
@@ -2354,18 +2354,18 @@ async function resolveEntryTypes(
     {
       layout: SECRETS_LAYOUT,
       resolution: await resolveEntriesFor(secretsEntryReader, localConfig),
-      checkName: 'Team secrets can be resolved',
+      checkName: 'Secrets can be resolved',
     },
     {
       layout: entryLayout('hooks'),
       resolution: await LayeredEntries.resolve(TEAM_HOOK_ENTRIES, localConfig),
-      checkName: 'Team hooks can be resolved',
+      checkName: 'Hooks can be resolved',
     },
     { layout: entryLayout('mcp'), resolution: await LayeredEntries.resolve(TEAM_MCP_ENTRIES, localConfig), checkName: null },
     {
       layout: entryLayout('models'),
       resolution: await resolveEntriesFor(modelsEntryReader, localConfig),
-      checkName: 'Team model profiles can be resolved',
+      checkName: 'Model profiles can be resolved',
     },
   ];
 }
@@ -2400,7 +2400,7 @@ export async function buildEnvDeliveryCheck(ctx: DoctorContext): Promise<Check[]
     // asks the loader, in a real shell started here, which env.sh it loads.
     // A shell that runs no loader passes here; envLoaderNotes names the gap.
     {
-      name: 'This directory resolves its team env',
+      name: 'This directory resolves its env',
       source: 'local',
       check: async () => directoryEnvFix(directory, dir) === undefined,
       fix: directoryEnvFix(directory, dir),
@@ -2434,10 +2434,10 @@ function directoryEnvFix(directory: DirectoryEnv | null, dir: string): string | 
     case 'shell-without-loader':
       return undefined;
     case 'loads-other':
-      return `A shell started in ${dir} loads ${directory.loaded.length > 0 ? nameList([...directory.loaded]) : 'no team env'} `
+      return `A shell started in ${dir} loads ${directory.loaded.length > 0 ? nameList([...directory.loaded]) : 'no soloai env'} `
         + `instead of ${nameList([...directory.expected])}. Run \`soloai pull\` here, then open a new shell.`;
     case 'shell-failed':
-      return `Could not run ${directory.shell} in ${dir} to check which team env it loads: ${directory.reason}. `
+      return `Could not run ${directory.shell} in ${dir} to check which soloai env it loads: ${directory.reason}. `
         + 'Check that SHELL names a shell that starts.';
     default: {
       const unhandled: never = directory;
@@ -2473,7 +2473,7 @@ export async function envLoaderNotes(ctx: DoctorContext): Promise<string[]> {
 
   if (!loadsValues.some(Boolean)) return [];
 
-  return [`Team env does not load in ${path.basename(shell) || 'a shell without SHELL'}: only zsh and bash run the soloai env loader. `
+  return [`SoloAI env does not load in ${path.basename(shell) || 'a shell without SHELL'}: only zsh and bash run the soloai env loader. `
     + 'Run the commands that need it through `soloai env exec -- <command>`.'];
 }
 
@@ -2605,7 +2605,7 @@ async function envDeliveryProblems(
 
     if (stale.length > 0) {
       problems.push(
-        `${envShPath} has a stale value for ${nameList(stale)}: env.yaml or your value for this team is a different one`,
+        `${envShPath} has a stale value for ${nameList(stale)}: env.yaml or your value for this scope is a different one`,
       );
     }
 
@@ -2617,7 +2617,7 @@ async function envDeliveryProblems(
 
     if (leftover.length > 0) {
       problems.push(
-        `${envShPath} still exports ${nameList(leftover)}, which the team no longer delivers to this `
+        `${envShPath} still exports ${nameList(leftover)}, which the repo no longer delivers to this `
         + 'directory (removed, or its namespace is no longer active)',
       );
     }
@@ -2712,7 +2712,7 @@ export async function buildDocsCheck(ctx: DoctorContext): Promise<Check[]> {
 
   // Pull delivers nothing through a linked root, and no pull can change that (#993).
   if (await isLinkedDocsRoot(dest)) {
-    return [{ name: 'Team docs delivered', source: 'local', check: async () => false, fix: describeLinkedDocsRoot(dest, 'pull') }];
+    return [{ name: 'Docs delivered', source: 'local', check: async () => false, fix: describeLinkedDocsRoot(dest, 'pull') }];
   }
 
   let localFiles: string[];
@@ -2723,7 +2723,7 @@ export async function buildDocsCheck(ctx: DoctorContext): Promise<Check[]> {
     staleDirectories = await listStaleDocDirectories(desired.sourceDir, dest);
   } catch (e) {
     return [{
-      name: 'Team docs delivered', source: 'local', check: async () => false,
+      name: 'Docs delivered', source: 'local', check: async () => false,
       fix: `Could not inspect the docs mirror: ${e instanceof Error ? e.message : String(e)}. Check directory access, then run \`soloai pull --force\`.`,
     }];
   }
@@ -2778,7 +2778,7 @@ export async function buildDocsCheck(ctx: DoctorContext): Promise<Check[]> {
   )).some(Boolean);
 
   return [{
-    name: 'Team docs delivered',
+    name: 'Docs delivered',
     source: 'local',
     check: async () => missing.length === 0 && stale.length === 0 && members.length === 0,
     fix: [
@@ -2789,7 +2789,7 @@ export async function buildDocsCheck(ctx: DoctorContext): Promise<Check[]> {
         : []),
       ...memberLines,
       ...(canPropose
-        ? ['Plain `soloai push` offers an edited delivered doc. To propose just one, use `soloai push --file "<mirror-file>" --path "docs/<relative-path>"` with the mirror file and its team path shown above.']
+        ? ['Plain `soloai push` offers an edited delivered doc. To propose just one, use `soloai push --file "<mirror-file>" --path "docs/<relative-path>"` with the mirror file and its repo path shown above.']
         : []),
     ].join(' '),
   }];
@@ -3033,12 +3033,12 @@ export async function buildInstructionDeliveryChecks(ctx: DoctorContext): Promis
   for (const target of targets) {
     const plan = await planInstructionFiles([target], blocks);
     checks.push({
-      name: `Team instructions are current for ${target.tools.join(', ')}`,
+      name: `SoloAI instructions are current for ${target.tools.join(', ')}`,
       source: 'local',
       check: async () => plan.changes.length === 0 && plan.warnings.length === 0,
       fix: plan.warnings.length > 0
         ? plan.warnings.join(' ')
-        : `${target.path} does not hold this member's current team instructions. ${pullNow}`,
+        : `${target.path} does not hold the current SoloAI instructions. ${pullNow}`,
     });
   }
 
@@ -3055,10 +3055,10 @@ export async function buildInstructionDeliveryChecks(ctx: DoctorContext): Promis
       : 'Upgrade Pi (`npm install -g @earendil-works/pi-coding-agent`), ';
 
     checks.push({
-      name: 'Pi reads the AGENTS.override.md holding the team instructions',
+      name: 'Pi reads the AGENTS.override.md holding SoloAI instructions',
       source: 'local',
       check: async () => semver.gte(piVersion, '0.84.0'),
-      fix: `Pi ${piVersion} reads ${path.join(path.dirname(piOverride.path), 'AGENTS.md')}, not ${piOverride.path}, so it never sees the team instructions: `
+      fix: `Pi ${piVersion} reads ${path.join(path.dirname(piOverride.path), 'AGENTS.md')}, not ${piOverride.path}, so it never sees SoloAI instructions: `
         + `Pi reads AGENTS.override.md from 0.84.0. ${upgrade}`
         + `or move your text from ${piOverride.path} into AGENTS.md, delete the override, and run \`soloai pull\`.`,
     });
@@ -3094,7 +3094,7 @@ export async function buildInstructionDeliveryChecks(ctx: DoctorContext): Promis
   const opencodeDelivered = opencodeFile !== undefined && targets.some((t) => t.path === opencodeFile) && await holdsInstructionBlocks(opencodeFile);
 
   const opencodeV2 = opencodeDelivered
-    ? await opencodeV2PluginCheck(ctx, 'opencode adds the team instructions to its prompt', 'the team instructions')
+    ? await opencodeV2PluginCheck(ctx, 'opencode adds SoloAI instructions to its prompt', 'SoloAI instructions')
     : null;
 
   if (opencodeV2) {
@@ -3103,7 +3103,7 @@ export async function buildInstructionDeliveryChecks(ctx: DoctorContext): Promis
     const { config, entry } = opencodeContextReference(opencodeFile, localConfig.scope, resolveBaseDir(localConfig));
     const instructions = await readOpencodeInstructionList(config);
     checks.push({
-      name: 'Team instructions are listed in opencode instructions',
+      name: 'SoloAI instructions are listed in opencode instructions',
       source: 'local',
       check: async () => instructions !== null && instructions.includes(entry),
       fix: instructions === null
@@ -3123,7 +3123,7 @@ export async function buildInstructionDeliveryChecks(ctx: DoctorContext): Promis
       source: 'local',
       informational: true,
       check: async () => false,
-      fix: `OpenCode V2 gets the team instructions, rules and MCP servers through soloai's plugin, but soloai's entries for OpenCode V1 `
+      fix: `OpenCode V2 gets SoloAI instructions, rules and MCP servers through soloai's plugin, but soloai's entries for OpenCode V1 `
         + `are still in ${v1Left.map(({ file, entries }) => `${file} (${entries.join(', ')})`).join(' and ')}: git tracks the file, or pull `
         + 'cannot edit it, so pull leaves it as it is. V2 reads them too and loads those instructions, rules and servers a second time. '
         + 'Remove soloai\'s entries by hand once no one on the project uses OpenCode V1.',
@@ -3143,7 +3143,7 @@ export async function buildInstructionDeliveryChecks(ctx: DoctorContext): Promis
     const channel = await channelReadiness(hook.tool, hook.probe, { teamConfig, localConfig });
     const overLimit = hookLimitProblem(hook, text);
     checks.push({
-      name: `${hook.tool} adds the team instructions${getsRulesFromExtension(hook.tool) ? ' and rules' : ''} to its prompt`,
+      name: `${hook.tool} adds SoloAI instructions${getsRulesFromExtension(hook.tool) ? ' and rules' : ''} to its prompt`,
       source: 'local',
       check: async () => channel.ready && overLimit === null,
       fix: channel.ready ? overLimit ?? '' : channel.fix,
@@ -3167,11 +3167,11 @@ export async function buildInstructionDeliveryChecks(ctx: DoctorContext): Promis
   }
 
   checks.push({
-    name: 'No team instruction blocks are left in files no tool loads them from',
+    name: 'No SoloAI instruction blocks are left in files no tool loads them from',
     source: 'local',
     check: async () => leftovers.length === 0,
     // A sharing.gitExclude switch moves Copilot's blocks too (#915).
-    fix: [...warnings, `An earlier soloai release or sharing.gitExclude setting left team instruction blocks in ${nameList(leftovers)}, which can carry another member's selection. ${pullNow}`].join(' '),
+    fix: [...warnings, `An earlier soloai release or sharing.gitExclude setting left SoloAI instruction blocks in ${nameList(leftovers)}, which can carry another member's selection. ${pullNow}`].join(' '),
   });
 
   return checks;
@@ -3190,7 +3190,7 @@ async function hermesSectionCheck(): Promise<Check | null> {
   const agentLog = path.join(toolHome('hermes'), 'logs', 'agent.log');
   const name = 'Hermes\'s last logged session took soloai\'s instructions section';
   // Hermes logs a rendered section at INFO: below that level an old skip stays the last line.
-  const lastSession = (at: string) => `The Hermes session at ${at} got none of the team instructions`;
+  const lastSession = (at: string) => `The Hermes session at ${at} got none of the SoloAI instructions`;
 
   switch (section.kind) {
     case 'unseen':

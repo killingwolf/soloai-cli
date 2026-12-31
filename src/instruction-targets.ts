@@ -196,7 +196,7 @@ export async function instructionHookTextFor(teamConfig: SoloaiConfig, localConf
 export function hookLimitProblem(hook: InstructionHook, text: string): string | null {
   if (hook.limit === undefined || text.length <= hook.limit) return null;
 
-  return `${hook.tool} cannot load this project's team instructions: they are ${text.length} characters, over the `
+  return `${hook.tool} cannot load this project's SoloAI instructions: they are ${text.length} characters, over the `
     + `${hook.limit}-character limit of its prompt section, so ${hook.tool} skips them. Shorten culture.md or the `
     + 'claudemd/ files for this scope, or run `soloai recall disable`, which drops the recall block from them. '
     + 'soloai does not cut them or write them to AGENTS.md.';
@@ -226,8 +226,8 @@ export async function channelReadiness(
 
       return {
         ready: await hookSourceMatches(await readFileSafe(file), expected),
-        // Pi's extension also carries a project's team rules (#946); OMP reads its own rules files.
-        fix: `${file} is missing or out of date, so ${tool} sessions in this project get no team instructions`
+        // Pi's extension also carries a project's rules (#946); OMP reads its own rules files.
+        fix: `${file} is missing or out of date, so ${tool} sessions in this project get no SoloAI instructions`
           + `${getsRulesFromExtension(tool) ? ' or rules' : ''}. ${rerun}`,
       };
     }
@@ -247,7 +247,7 @@ export async function channelReadiness(
         && await readFileSafe(path.join(dir, 'plugin.yaml')) === plugin.manifest;
 
       if (!installed) {
-        return { ready: false, fix: `The Hermes plugin ${dir} is missing or out of date, so Hermes sessions in this project get no team instructions. ${rerun}` };
+        return { ready: false, fix: `The Hermes plugin ${dir} is missing or out of date, so Hermes sessions in this project get no SoloAI instructions. ${rerun}` };
       }
 
       return {
@@ -262,7 +262,7 @@ export async function channelReadiness(
 
       return {
         ready: file !== undefined && await hooksInstalled(file, tool, context),
-        fix: `${file ?? `${tool}'s hooks file`} is missing or out of date, so ${tool} sessions get no team instructions. ${rerun}`,
+        fix: `${file ?? `${tool}'s hooks file`} is missing or out of date, so ${tool} sessions get no SoloAI instructions. ${rerun}`,
       };
     }
 
@@ -272,7 +272,7 @@ export async function channelReadiness(
       return {
         ready: file !== undefined && await hooksInstalled(file, tool, context),
         fix: `${file ?? `${tool}'s hooks file`} registers no current soloai SessionStart hook, so Muse Code sessions in this project `
-          + `get none of the team rules or instructions. ${rerun}`,
+          + `get none of the rules or instructions. ${rerun}`,
       };
     }
 
@@ -283,7 +283,7 @@ export async function channelReadiness(
         return {
           ready: false,
           fix: `${file ?? `${tool}'s hooks file`} registers no current soloai SessionStart hook, so ZCode sessions in this project `
-            + `get none of the team rules or instructions. ${rerun}`,
+            + `get none of the rules or instructions. ${rerun}`,
         };
       }
 
@@ -292,7 +292,7 @@ export async function channelReadiness(
       return {
         ready: read.kind === 'ok' && ZcodeHooksEnabledSchema.safeParse(read.value.hooks).success,
         fix: `${file} sets hooks.enabled to something other than true, so ZCode runs none of the hooks it registers, and sessions `
-          + 'in this project get none of the team rules or instructions. Run `soloai hooks inject`, which turns them on.',
+          + 'in this project get none of the rules or instructions. Run `soloai hooks inject`, which turns them on.',
       };
     }
 
@@ -308,7 +308,7 @@ export async function channelReadiness(
       return {
         ready: broken.length === 0,
         fix: `${broken.join(' and ')} ${broken.length === 1 ? 'is' : 'are'} missing or out of date, so DeepSeek Harness sessions in this `
-          + `project get none of the team rules or instructions. ${rerun}`,
+          + `project get none of the rules or instructions. ${rerun}`,
       };
     }
 
@@ -593,7 +593,7 @@ export async function registerOpencodeContext(
     await recordOpencodeContextEntry(localConfig, { config, entry }, true);
   }
 
-  const changed = await reconcileOpencodeInstructions(config, entry, present, 'team instructions');
+  const changed = await reconcileOpencodeInstructions(config, entry, present, 'SoloAI instructions');
 
   if (!present && ((await readOpencodeInstructionList(config))?.includes(entry) === false || !await pathExists(config))) {
     await recordOpencodeContextEntry(localConfig, { config, entry }, false);
@@ -733,7 +733,7 @@ async function planFile(
   // culture/shared-instruction blocks on the same pull (#915).
   if (existing !== null && target.owned && !hasSoloaiBlock(existing)
     && existing.trim() !== '' && existing !== (target.header ?? '')) {
-    warnings.push(`${target.path} was not written by soloai, so soloai left it unchanged. Move or rename it so soloai can deliver the team instructions there.`);
+    warnings.push(`${target.path} was not written by soloai, so soloai left it unchanged. Move or rename it so soloai can deliver SoloAI instructions there.`);
 
     return null;
   }

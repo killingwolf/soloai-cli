@@ -33,7 +33,7 @@ const LEFT_LINE = {
   skills: ({ tool, place, currentPlace }, scopeLabel) =>
     `[${scopeLabel}] ${tool} takes skills from ${currentPlace} now, so soloai no longer updates its copies in ${place}. Delete them once no tool reads that directory.`,
   rules: ({ tool, place, currentPlace }, scopeLabel) =>
-    `[${scopeLabel}] ${tool} takes the team rules from ${currentPlace} now, so soloai no longer updates them in ${place}. Delete them there once no tool reads it.`,
+    `[${scopeLabel}] ${tool} takes SoloAI rules from ${currentPlace} now, so soloai no longer updates them in ${place}. Delete them there once no tool reads it.`,
   blocks: ({ tool, place, currentPlace }, scopeLabel) =>
     `[${scopeLabel}] ${tool} takes the instruction blocks from ${currentPlace} now, so soloai no longer updates them in ${place}. Delete them there once no tool reads it.`,
   agents: ({ tool, place, currentPlace }, scopeLabel) =>

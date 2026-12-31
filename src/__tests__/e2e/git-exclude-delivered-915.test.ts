@@ -856,18 +856,18 @@ describe('Copilot gets the team instructions from a file soloai owns (#915)', ()
     }
 
     const healthy = doctor(m);
-    expect(healthy.get('Team instructions are current for copilot')?.ok).toBe(true);
-    expect(healthy.get('No team instruction blocks are left in files no tool loads them from')?.ok).toBe(true);
+    expect(healthy.get('SoloAI instructions are current for copilot')?.ok).toBe(true);
+    expect(healthy.get('No SoloAI instruction blocks are left in files no tool loads them from')?.ok).toBe(true);
 
     // A glob other than `**` would make Copilot skip the blocks for a question with no file.
     const blocks = read(at(m, CONTEXT_FILE)).split('\n---\n').slice(1).join('\n---\n');
     fs.writeFileSync(at(m, CONTEXT_FILE), read(at(m, CONTEXT_FILE)).replace('applyTo: "**"', 'applyTo: "src/**"'));
     fs.appendFileSync(at(m, COPILOT_FILE), `\n${blocks}`);
     const broken = doctor(m);
-    expect(broken.get('Team instructions are current for copilot')).toMatchObject({ ok: false });
-    expect(broken.get('Team instructions are current for copilot')?.fix).toContain(at(m, CONTEXT_FILE));
-    expect(broken.get('No team instruction blocks are left in files no tool loads them from')).toMatchObject({ ok: false });
-    expect(broken.get('No team instruction blocks are left in files no tool loads them from')?.fix).toContain(at(m, COPILOT_FILE));
+    expect(broken.get('SoloAI instructions are current for copilot')).toMatchObject({ ok: false });
+    expect(broken.get('SoloAI instructions are current for copilot')?.fix).toContain(at(m, CONTEXT_FILE));
+    expect(broken.get('No SoloAI instruction blocks are left in files no tool loads them from')).toMatchObject({ ok: false });
+    expect(broken.get('No SoloAI instruction blocks are left in files no tool loads them from')?.fix).toContain(at(m, COPILOT_FILE));
 
     const repaired = m.ok(['pull', '--force']);
     expect(read(at(m, CONTEXT_FILE)).startsWith('---\napplyTo: "**"\n---\n'), repaired.output).toBe(true);

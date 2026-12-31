@@ -681,7 +681,7 @@ describe('doctor — JSON report', () => {
         expect(report.ok).toBe(true);
         expect(report.scope).toBe('user');
         const names = report.checks.map((c) => c.name);
-        expect(names).toContain('Team repo exists locally');
+        expect(names).toContain('Repo exists locally');
         expect(names).toContain('soloai hooks in claude settings');
         expect(report.checks.every((c) => c.ok)).toBe(true);
     });

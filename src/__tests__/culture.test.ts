@@ -124,6 +124,6 @@ describe('compileCulture', () => {
         expect(result).not.toBeNull();
         expect(result).toContain('<!-- [soloai:culture:start] -->');
         expect(result).toContain('<!-- [soloai:culture:end] -->');
-        expect(result).toContain('## Team Culture (soloai)');
+        expect(result).toContain('## Culture (soloai)');
     });
 });

@@ -239,7 +239,7 @@ describe('a missing declared secret tells the member what to run', () => {
 
     const { allPassed, report } = await doctorReport();
 
-    const check = report.checks.find((candidate) => candidate.name === 'Your team secret values can be read');
+    const check = report.checks.find((candidate) => candidate.name === 'Your secret values can be read');
     expect(check?.ok).toBe(false);
     expect(check?.fix).toContain(`${getTeamSecretsPath(localConfig)} is not valid JSON`);
     expect(allPassed).toBe(false);
@@ -251,7 +251,7 @@ describe('a missing declared secret tells the member what to run', () => {
 
     const { report } = await doctorReport();
 
-    expect(report.checks.find((candidate) => candidate.name === 'Your team secret values can be read')?.ok).toBe(true);
+    expect(report.checks.find((candidate) => candidate.name === 'Your secret values can be read')?.ok).toBe(true);
   });
 
   it('doctor still fails an unrelated MCP delivery problem next to it', async () => {
@@ -294,7 +294,7 @@ describe('a missing declared secret tells the member what to run', () => {
     const { report } = await doctorReport();
 
     expect(report.notes).toContain(
-      'GITHUB_TOKEN is a team secret and is also set in env/env.yaml, whose value is ignored. '
+      'GITHUB_TOKEN is a declared secret and is also set in env/env.yaml, whose value is ignored. '
         + 'Remove it from env/env.yaml and run `soloai push`.',
     );
     expect(JSON.stringify(report)).not.toContain('repo-token');
@@ -311,8 +311,8 @@ describe('a missing declared secret tells the member what to run', () => {
     await quietly(() => mcpList({}));
     const { report } = await doctorReport();
 
-    const line = 'GITLAB_HOST in your environment differs from the value in env/env.yaml, which this team uses. '
-      + 'To use yours for this team, run `soloai env set GITLAB_HOST`.';
+    const line = 'GITLAB_HOST in your environment differs from the value in env/env.yaml, which this config uses. '
+      + 'To use yours, run `soloai env set GITLAB_HOST`.';
     expect(report.notes).toContain(line);
     expect(warned().some((message) => message.includes('GITLAB_HOST'))).toBe(false);
     expect(JSON.stringify(report)).not.toContain('gitlab.dave.example');

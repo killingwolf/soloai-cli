@@ -84,7 +84,7 @@ export async function status(options: GlobalOptions): Promise<void> {
 
   // Git status
   console.log('');
-  log.info('Team repo status:');
+  log.info('Repo status:');
 
   try {
     const gitStatus = await getRepoStatus(localConfig.repo.localPath);
@@ -118,7 +118,7 @@ export async function status(options: GlobalOptions): Promise<void> {
 
   // Resource counts — cover every ResourceType, in RESOURCE_TYPES order.
   console.log('');
-  log.info('Team resources:');
+  log.info('Resources:');
 
   const repoPath = localConfig.repo.localPath;
   const counts: Record<string, number> = {};

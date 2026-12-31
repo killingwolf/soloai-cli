@@ -246,7 +246,7 @@ describe('OpenCode V2 with a current plugin', () => {
     expectV2Delivery(m);
     const doctor = m.doctor();
     expect(doctor.get('MCP servers delivered to opencode')?.ok).toBe(true);
-    expect(doctor.get('Team rules are active in opencode')?.ok).toBe(true);
+    expect(doctor.get('Rules are active in opencode')?.ok).toBe(true);
 
     // The project's uninstall takes soloai's file with it, and every line that listed it.
     m.ok(['uninstall', '--force']);
@@ -357,7 +357,7 @@ describe('OpenCode V2 without a current plugin', () => {
     m.opencode(V2);
     m.run(['pull']);
     expectV1Entries(m);
-    const check = m.doctor().get('Team rules are active in opencode');
+    const check = m.doctor().get('Rules are active in opencode');
     expect(check?.ok).toBe(false);
     expect(check?.fix).toContain(plugin(m));
     expect(check?.fix).toContain('keeps the entries OpenCode V1 reads');
@@ -365,7 +365,7 @@ describe('OpenCode V2 without a current plugin', () => {
     // `soloai hooks remove` takes the plugin out: doctor names it, and the next pull puts it back and moves the entries.
     fs.rmdirSync(plugin(m));
     m.ok(['hooks', 'remove']);
-    expect(m.doctor().get('Team rules are active in opencode')?.fix).toContain(plugin(m));
+    expect(m.doctor().get('Rules are active in opencode')?.fix).toContain(plugin(m));
     m.ok(['pull']);
     expectV2Delivery(m);
   });

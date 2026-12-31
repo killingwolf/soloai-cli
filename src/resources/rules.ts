@@ -169,7 +169,7 @@ export class RulesHandler extends ResourceHandler {
 
         if (holder !== undefined) {
           warnOnce(`${localFilePath} is not pushed: rules/${holder.dir} is a rule folder, so rules/${name}.md would be one of its files, not a rule. `
-            + 'Rename your rule, or add the file to the folder in the team repo.');
+            + 'Rename your rule, or add the file to the folder in your repo.');
           continue;
         }
 
@@ -212,7 +212,7 @@ export class RulesHandler extends ResourceHandler {
             && await isPastVersionOf(localConfig.repo.localPath, localFilePath, teamRelPath)) {
             log.warn(
               `[rules] Skipped ${name}: ${path.relative(resolveBaseDir(localConfig), localFilePath)} is an `
-              + `older version of ${teamRelPath}, which has changed on the team since. `
+              + `older version of ${teamRelPath}, which has changed in the repo since. `
               + 'Copy the current file over it (or delete it) before editing.',
             );
             continue;
@@ -493,7 +493,7 @@ export class RulesHandler extends ResourceHandler {
         if (target.movedFrom !== undefined && await isMembersOwnFile(dest, content, ledger)) {
           ledger?.toolsMissingRules.add(tool);
           // The flat name of a namespaced rule may be a file the member wrote.
-          warnOnce(`Kept ${dest}: soloai did not write it, and it is where ${tool} would read team rule ${item.name}. `
+          warnOnce(`Kept ${dest}: soloai did not write it, and it is where ${tool} would read rule ${item.name}. `
             + 'Rename your file, then run `soloai pull --force`.');
           continue;
         }
@@ -842,12 +842,12 @@ export class RulesHandler extends ResourceHandler {
         await writeFile(file, '');
 
         if (ledger) forgetDelivered(ledger.hashes, file);
-        log.info(`Cleared ${file}, the tracked copy of the team rule ${SOLOAI_CONTEXT_RULE_NAME} an earlier release delivered: the team instructions go there now`);
+        log.info(`Cleared ${file}, the tracked copy of the rule ${SOLOAI_CONTEXT_RULE_NAME} an earlier release delivered: SoloAI instructions go there now`);
         continue;
       }
 
       await removeDelivered(ledger, file);
-      log.info(`Removed ${file}, the copy of the team rule ${SOLOAI_CONTEXT_RULE_NAME} an earlier release delivered: the team instructions go there now`);
+      log.info(`Removed ${file}, the copy of the rule ${SOLOAI_CONTEXT_RULE_NAME} an earlier release delivered: SoloAI instructions go there now`);
     }
   }
 
@@ -918,7 +918,7 @@ export class RulesHandler extends ResourceHandler {
 
     if (await pathExists(path.join(localConfig.repo.localPath, 'rules', `${SOLOAI_CONTEXT_RULE_NAME}.md`))) {
       log.warn(`rules/${SOLOAI_CONTEXT_RULE_NAME}.md is not delivered: ${SOLOAI_CONTEXT_RULE_NAME} is the name of soloai's own instruction file `
-        + 'in each rules directory. Rename the rule in the team repo, for example with `git mv`, and push the change.');
+        + 'in each rules directory. Rename the rule in your repo, for example with `git mv`, and push the change.');
     }
 
     await this.reclaimReservedRuleCopies(teamConfig, localConfig, ledger);
@@ -1191,9 +1191,9 @@ export class RulesHandler extends ResourceHandler {
 
     try {
       await removeSoulRules(soul);
-      log.info(`Removed the team rules an older project pull wrote to ${soul}: Hermes gets no project rules`);
+      log.info(`Removed the rules an older project pull wrote to ${soul}: Hermes gets no project rules`);
     } catch (e) {
-      log.warn(`Could not remove the team rules an older project pull wrote to ${soul}: ${e instanceof Error ? e.message : String(e)}. `
+      log.warn(`Could not remove the rules an older project pull wrote to ${soul}: ${e instanceof Error ? e.message : String(e)}. `
         + 'Hermes keeps applying them until this succeeds; run `soloai pull` again once the cause above is fixed.');
     }
   }
@@ -1242,7 +1242,7 @@ export class RulesHandler extends ResourceHandler {
       } catch (e) {
         allWritten = false;
         toolsMissingRules?.add('hermes');
-        log.warn(`Could not write the team rules to ${soul.path}: ${e instanceof Error ? e.message : String(e)}. Hermes reads that `
+        log.warn(`Could not write the rules to ${soul.path}: ${e instanceof Error ? e.message : String(e)}. Hermes reads that `
           + 'file as it is until this succeeds; run `soloai pull` again once the cause above is fixed.');
       }
     }
@@ -1527,7 +1527,7 @@ export class RulesHandler extends ResourceHandler {
       await reconcileOpencodeInstructionSet(target.configFile, rules.length > 0 ? target.globs : [], target.owns);
     } catch (e) {
       log.warn(`Failed to update OpenCode instructions in ${target.configFile}: ${e instanceof Error ? e.message : String(e)}. `
-        + 'OpenCode loads the rules that file listed before this pull, so a new or moved team rule does not reach it. '
+        + 'OpenCode loads the rules that file listed before this pull, so a new or moved rule does not reach it. '
         + 'Fix the cause above, then run `soloai pull`.');
 
       return;
@@ -1696,7 +1696,7 @@ export async function readTeamRules(repoPath: string): Promise<{ rules: Resource
   };
 
   for (const { name, first, second } of duplicates) {
-    invalid(second.source.path, `${first.source.path} and ${second.source.path} both define the rule ${name}, so neither is delivered. Remove one of them in the team repo.`);
+    invalid(second.source.path, `${first.source.path} and ${second.source.path} both define the rule ${name}, so neither is delivered. Remove one of them in your repo.`);
   }
 
   const rules: ResourceItem[] = [];
@@ -1705,7 +1705,7 @@ export async function readTeamRules(repoPath: string): Promise<{ rules: Resource
     // soloai-context is the file pull writes the team instructions to; a team
     // rule of that name would land on it (#945). pullAllRules names the file.
     if (name === SOLOAI_CONTEXT_RULE_NAME) {
-      if (source.kind === 'folder') invalid(source.path, `${source.path} is not delivered: ${SOLOAI_CONTEXT_RULE_NAME} is the name of soloai's own instruction file in each rules directory. Rename the folder in the team repo.`);
+      if (source.kind === 'folder') invalid(source.path, `${source.path} is not delivered: ${SOLOAI_CONTEXT_RULE_NAME} is the name of soloai's own instruction file in each rules directory. Rename the folder in your repo.`);
       continue;
     }
 
@@ -1726,7 +1726,7 @@ export async function readTeamRules(repoPath: string): Promise<{ rules: Resource
 
     if (read.kind === 'invalid') {
       invalid(source.path, `${source.path} is not delivered: ${read.problems.map(FolderFiles.describe).join(', ')}. `
-        + 'A rule folder holds only files soloai can read, never links; fix it in the team repo.');
+        + 'A rule folder holds only files soloai can read, never links; fix it in your repo.');
       continue;
     }
 
@@ -1847,13 +1847,13 @@ function flatNameClash(tool: string, name: string, sharers: readonly string[], e
 
   if (root !== undefined) {
     return `Skipped rule ${name} for ${tool}: ${where} its file would be ${file}, which is the root rule ${root}. `
-      + 'Rename one of them in the team repo.';
+      + 'Rename one of them in your repo.';
   }
 
   const names = [name, ...sharers].sort();
 
   return `Skipped rules ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} for ${tool}: ${where} `
-    + `${names.length === 2 ? 'both' : 'all'} would be ${file}, so neither is written. Rename one of them in the team repo.`;
+    + `${names.length === 2 ? 'both' : 'all'} would be ${file}, so neither is written. Rename one of them in your repo.`;
 }
 
 /**
@@ -2117,7 +2117,7 @@ export async function teamRulesContext(teamConfig: SoloaiConfig, localConfig: Lo
   const { items } = await resolveDesiredRules(teamConfig, localConfig, await buildRolePullContext(localConfig));
   const text = await inlinedRulesText(items, { teamConfig, localConfig });
 
-  return text === '' ? null : `Team rules (from soloai):\n\n${text}`;
+  return text === '' ? null : `SoloAI rules:\n\n${text}`;
 }
 
 /**
@@ -2136,11 +2136,11 @@ export async function ruleChannelNotes(localConfig: LocalConfig): Promise<string
   if (!isAgentExcluded(localConfig, 'hermes')) {
     if (await pathExists(toolHome('hermes'))) {
       notes.push(
-        'Hermes gets no project rules: it reads team rules only from the global SOUL.md, which a '
+        'Hermes gets no project rules: it reads rules only from the global SOUL.md, which a '
         + 'user-scope pull writes (`soloai init --scope user`). A project channel would cost more than '
         + 'it gives: .hermes.md would hide the project AGENTS.md, a pre_llm_call hook repeats the rules '
         + 'on every turn, and the plugin prompt section (at most 4,000 characters) already carries '
-        + 'the team instructions.',
+        + 'SoloAI instructions.',
       );
     }
   }
@@ -2149,7 +2149,7 @@ export async function ruleChannelNotes(localConfig: LocalConfig): Promise<string
     if (await openclawWorkspaceDir() !== null) {
       notes.push(
         'OpenClaw gets no project rules: its only project file is the AGENTS.md other tools read too, '
-        + 'and it reads no rules directory. It reads the team rules from its workspace AGENTS.md, which a '
+        + 'and it reads no rules directory. It reads SoloAI rules from its workspace AGENTS.md, which a '
         + 'user-scope pull writes (`soloai init --scope user`).',
       );
     }
@@ -2159,7 +2159,7 @@ export async function ruleChannelNotes(localConfig: LocalConfig): Promise<string
   // that it is registered, but cannot see these limits.
   if (!isAgentExcluded(localConfig, 'zcode') && await pathExists(path.join(getUserHome(), '.zcode'))) {
     notes.push(
-      'ZCode gets the project\'s team rules from soloai\'s SessionStart hook, and drops that text when it compacts '
+      'ZCode gets the project\'s rules from soloai\'s SessionStart hook, and drops that text when it compacts '
       + 'a session: the rules come back in the next session.',
     );
   }
@@ -2168,7 +2168,7 @@ export async function ruleChannelNotes(localConfig: LocalConfig): Promise<string
 
   if (!isAgentExcluded(localConfig, 'dsh') && await isDshInstalled()) {
     notes.push(
-      'DeepSeek Harness gets the project\'s team rules from soloai\'s session-start hook, and drops them when it '
+      'DeepSeek Harness gets the project\'s rules from soloai\'s session-start hook, and drops them when it '
       + 'compacts a session: they come back in the next session.',
     );
   }

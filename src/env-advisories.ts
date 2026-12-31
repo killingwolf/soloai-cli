@@ -158,10 +158,10 @@ export function describeEnvAdvisory(advisory: EnvAdvisory): string {
       return `${advisory.server}: the entry an earlier pull wrote stays in ${advisory.tools.join(', ')} `
         + `and may hold an old ${advisory.keys.join(', ') || 'value'} until a pull finds its value.`;
     case 'ignored-export':
-      return `${advisory.key} in your environment differs from the value in ${advisory.source}, which this team uses. `
-        + `To use yours for this team, run \`soloai env set ${advisory.key}\`.`;
+      return `${advisory.key} in your environment differs from the value in ${advisory.source}, which this config uses. `
+        + `To use yours, run \`soloai env set ${advisory.key}\`.`;
     case 'secret-also-variable':
-      return `${advisory.key} is a team secret and is also set in ${advisory.source}, whose value is ignored. `
+      return `${advisory.key} is a declared secret and is also set in ${advisory.source}, whose value is ignored. `
         + `Remove it from ${advisory.source} and run \`soloai push\`.`;
     default: {
       const unhandled: never = advisory;

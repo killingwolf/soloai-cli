@@ -223,7 +223,7 @@ describe('pull advisories for team secrets', () => {
     await pull({ force: true });
 
     expect(warned()).toContain(
-      'GITHUB_TOKEN is a team secret and is also set in env/env.yaml, whose value is ignored. '
+      'GITHUB_TOKEN is a declared secret and is also set in env/env.yaml, whose value is ignored. '
         + 'Remove it from env/env.yaml and run `soloai push`.',
     );
     expect(printed().some((message) => message.includes('repo-token'))).toBe(false);
@@ -240,8 +240,8 @@ describe('pull advisories for team secrets', () => {
   // #875 (#879 S9): the environment no longer overrides a plain variable; pull
   // says so, and env.sh exports the member's value for this team.
   describe('a plain variable the environment no longer overrides', () => {
-    const IGNORED_LINE = 'GITLAB_HOST in your environment differs from the value in env/env.yaml, which this team uses. '
-      + 'To use yours for this team, run `soloai env set GITLAB_HOST`.';
+    const IGNORED_LINE = 'GITLAB_HOST in your environment differs from the value in env/env.yaml, which this config uses. '
+      + 'To use yours, run `soloai env set GITLAB_HOST`.';
     const envSh = (): Promise<string> => fse.readFile(path.join(homeDir, '.soloai', 'env.sh'), 'utf8');
 
     beforeEach(async () => {

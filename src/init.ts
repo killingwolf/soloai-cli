@@ -104,7 +104,7 @@ async function moveConfigAside(configPath: string, next: LocalConfig): Promise<v
   for (let n = 1; await pathExists(aside); n++) aside = `${configPath}.previous.${n}`;
   await fs.promises.rename(configPath, aside);
   log.warn(
-    `Moved ${configPath} to ${aside}: it is another install's config, and init replaces its team repo with ` +
+    `Moved ${configPath} to ${aside}: it is another install's config, and init replaces its repo with ` +
       `${redactGitCredentials(next.repo.remote)}. If init stops before it finishes, run it again.`,
   );
 }
@@ -285,8 +285,8 @@ function validateGitInitAgentIds(agentIds: string[], teamTools: readonly string[
   const subject = unknown.map((id) => '"' + id + '"').join(', ');
 
   const explanation = unknown.length === 1
-    ? subject + ' is neither a tool soloai ships nor one the team repo adds in tools/ or in teamai.yaml\'s toolPaths.'
-    : subject + ' are neither tools soloai ships nor ones the team repo adds in tools/ or in teamai.yaml\'s toolPaths.';
+    ? subject + ' is neither a tool soloai ships nor one the repo adds in tools/ or in soloai.yaml\'s toolPaths.'
+    : subject + ' are neither tools soloai ships nor ones the repo adds in tools/ or in soloai.yaml\'s toolPaths.';
 
   log.error(
     'Unknown --agent id' + (unknown.length === 1 ? '' : 's') + ': ' + explanation +
@@ -306,7 +306,7 @@ function warnAboutUndeliveredAgentIds(agentIds: string[], teamTools: readonly st
   log.warn(
     'soloai pull delivers nothing to ' + subject + ': ' + (undelivered.length === 1 ? 'it is' : 'they are') +
     ' not a tool soloai ships, and soloai.yaml\'s toolPaths does not name ' + (undelivered.length === 1 ? 'it' : 'them') +
-    '. Add ' + undelivered.map((id) => 'toolPaths.' + id).join(', ') + ' to soloai.yaml in the team repo to deliver to ' + (undelivered.length === 1 ? 'it' : 'them') + '.',
+    '. Add ' + undelivered.map((id) => 'toolPaths.' + id).join(', ') + ' to soloai.yaml in your repo to deliver to ' + (undelivered.length === 1 ? 'it' : 'them') + '.',
   );
 }
 
@@ -868,7 +868,7 @@ async function newTeamConfigProvider(input: string, providerName: string, forced
 
   if (!gitlab) return 'git';
   throw new Error(
-    `Creating teamai.yaml records the team's provider, and ${gitlab.baseUrl} is a self-hosted GitLab `
+    `Creating soloai.yaml records the repo's provider, and ${gitlab.baseUrl} is a self-hosted GitLab `
     + `that is not configured. Set GITLAB_URL=${gitlab.baseUrl} and run soloai init again. `
     + '--provider git still keeps this machine on your Git authentication, without a GitLab token.',
   );
@@ -1051,7 +1051,7 @@ export function buildSelfModeGitignore(): string {
     'reports-wt/',
     'learnings-wt/',
     'knowledge-wt/',
-    '# contributions not published yet — machine-local until they reach the team repo',
+    '# contributions not published yet — machine-local until they reach your repo',
     'pending-learnings/',
     '# report data lives on the soloai-reports orphan branch, not on main',
     'members/',
@@ -1262,7 +1262,7 @@ export async function promptForSelfModeAgents(options: {
 
   if (options.projectScope) {
     console.log('Which AI tools do you use in this project?');
-    console.log('(creates their tool dirs here and syncs the team\'s resources into them)');
+    console.log('(creates their tool dirs here and syncs your resources into them)');
   } else {
     console.log('Which AI tools should soloai set up in this repo?');
     console.log('(creates the skills dir, injects hooks, commits settings to main)');
@@ -1757,17 +1757,17 @@ export async function initSelfMode(options: GlobalOptions & {
 
   log.success('soloai initialized (self mode)!');
   log.info('Next steps:');
-  log.info('  1. Add team resources by dropping them into .soloai/ (or author them in your AI tool as usual):');
-  log.info('       .soloai/skills/    team skills');
+  log.info('  1. Add resources by dropping them into .soloai/ (or author them in your AI tool as usual):');
+  log.info('       .soloai/skills/    skills');
   log.info('       .soloai/rules/     shared rules');
   log.info('       .soloai/agents/    subagent definitions (<name>.yaml)');
   log.info('       .soloai/env/env.yaml   shared env vars — committed to main, so keep real secrets out');
   log.info('  2. Run `soloai push` for the above — it scans .soloai/{skills,rules,agents,env} plus your AI tool dirs and opens a PR against your repo, without touching your working tree.');
   log.info('  3. docs / hooks / mcp are edited directly and shipped with a normal commit — no push needed:');
-  log.info('       .soloai/docs/          team docs');
-  log.info('       .soloai/hooks/         team hooks: hooks.yaml, or a folder <id>/HOOK.yaml beside its script');
+  log.info('       .soloai/docs/          docs');
+  log.info('       .soloai/hooks/         hooks: hooks.yaml, or a folder <id>/HOOK.yaml beside its script');
   log.info('       .soloai/mcp/           shared MCP servers: mcp.yaml, or a folder <name>/MCP.yaml beside its files');
-  log.info('  4. Push your business repo (e.g. `git push -u origin HEAD`) so teammates get the .soloai/ knowledge and are auto-initialized on clone.');
+  log.info('  4. Push your repo (e.g. `git push -u origin HEAD`) so other machines get the .soloai/ knowledge and are auto-initialized on clone.');
   closePrompt();
 }
 

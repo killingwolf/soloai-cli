@@ -268,7 +268,7 @@ async function refreshTeamRepo(
 
   const transition = await transitionTeamRepo(localConfig, options, cap).catch((cause: unknown) => {
     if (cap?.aborted) {
-      const exceeded = new Error(`team repo fetch exceeded ${options.fetchTimeoutMs} ms, left to the detached pull`);
+      const exceeded = new Error(`repo fetch exceeded ${options.fetchTimeoutMs} ms, left to the detached pull`);
       const timeout = cause instanceof DetachedRecoveryError ? new DetachedRecoveryError(exceeded) : exceeded;
       timeout.name = TEAM_FETCH_TIMEOUT;
       throw timeout;
@@ -286,7 +286,7 @@ async function refreshTeamRepo(
   }
 
   if (transition.transition === 'recovered') {
-    const message = `The team repo was checked out at a fixed commit with no pin in this workspace's config, so it follows the default branch "${await getDefaultBranch(localConfig.repo.localPath)}" again.`;
+    const message = `The repo was checked out at a fixed commit with no pin in this workspace's config, so it follows the default branch "${await getDefaultBranch(localConfig.repo.localPath)}" again.`;
 
     if (!options.silent) log.warn(message);
     log.persist(message);
@@ -476,7 +476,7 @@ export async function cleanupInactiveNamespaceSkills(
       // to compare against, err on the side of NOT deleting.
       if (!await skillSafeToRemove(localSkillDir, inactiveSkillSources?.get(skillName))) {
         // Step 3b judges the same copy again: say it once (#1020).
-        warnOnce(`[${installScopeName(localConfig.scope)}] Kept skill "${skillName}" (${tool}): it has local changes or unpushed files not in the team repo (or could not be verified). Push or back them up, then delete it manually.`);
+        warnOnce(`[${installScopeName(localConfig.scope)}] Kept skill "${skillName}" (${tool}): it has local changes or unpushed files not in the repo (or could not be verified). Push or back them up, then delete it manually.`);
         continue;
       }
 
@@ -859,7 +859,7 @@ async function cleanupTombstonedResources(
         }
 
         if (removal !== 'remove') {
-          log.warn(`[${scopeLabel}] Kept ${localPath}: the team removed the rule it is a copy of, but you changed this copy. Delete it when you no longer need it.`);
+          log.warn(`[${scopeLabel}] Kept ${localPath}: the repo removed the rule it is a copy of, but you changed this copy. Delete it when you no longer need it.`);
           sayUnpinnedCopy(localPath);
           continue;
         }
@@ -905,7 +905,7 @@ async function cleanupTombstonedResources(
           const removal = await judgeRemoval(ledger.previous, localPath, origin, ledger.otherRecords);
 
           if (removal === 'edited') {
-            log.warn(`[${scopeLabel}] Kept ${localPath}: the team removed ${name}, but you changed this copy. Delete it when you no longer need it.`);
+            log.warn(`[${scopeLabel}] Kept ${localPath}: the repo removed ${name}, but you changed this copy. Delete it when you no longer need it.`);
             sayUnpinnedCopy(localPath);
             continue;
           }
@@ -944,7 +944,7 @@ function describeShadowedSkill(skill: ShadowedSkill): string {
   const [onlyRole, ...otherRoles] = skill.receivingRoles;
 
   if (onlyRole === undefined) {
-    return `Skipped ${skill.skipped}: ${kept} has the same name, and no role receives ${skill.namespace}. Rename one of them in the team repo to deliver both.`;
+    return `Skipped ${skill.skipped}: ${kept} has the same name, and no role receives ${skill.namespace}. Rename one of them in your repo to deliver both.`;
   }
 
   const roleArg = otherRoles.length === 0 ? onlyRole : `<${skill.receivingRoles.join('|')}>`;
@@ -1055,7 +1055,7 @@ async function reconcileEnvForUnchangedRepo(
     process.exitCode = 1;
     log.warn(
       `[${installScopeName(localConfig.scope)}] Could not refresh env variables: ${e instanceof Error ? e.message : String(e)}. `
-      + `${envShPath} may still export variables the team no longer delivers to this directory. `
+      + `${envShPath} may still export variables the repo no longer delivers to this directory. `
       + 'Fix the cause, run `soloai pull --force`, then open a new shell.',
     );
   }
@@ -1592,7 +1592,7 @@ async function grantDeliveredFolders(localConfig: LocalConfig, options: GlobalOp
     else delete record.ruleFolderGrants;
     await saveStateForScope(state, localConfig);
   } catch (e) {
-    log.warn(`[${installScopeName(localConfig.scope)}] Claude Code may ask before it reads the files of team rule and agent folders: their directories were not added to its settings (${e instanceof Error ? e.message : String(e)}). Run \`soloai pull\` to retry.`);
+    log.warn(`[${installScopeName(localConfig.scope)}] Claude Code may ask before it reads the files of SoloAI rule and agent folders: their directories were not added to its settings (${e instanceof Error ? e.message : String(e)}). Run \`soloai pull\` to retry.`);
   }
 }
 
@@ -1610,7 +1610,7 @@ async function pruneAgentFolders(input: {
 
     await AgentFolders.prune({ localConfig: input.localConfig, kept: input.resolved, copyDirs, ledger: input.ledger });
   } catch (e) {
-    log.warn(`[${input.scopeLabel}] The agent folders the team no longer delivers were not removed: ${e instanceof Error ? e.message : String(e)}. Run \`soloai pull\` to retry.`);
+    log.warn(`[${input.scopeLabel}] The agent folders no longer delivered were not removed: ${e instanceof Error ? e.message : String(e)}. Run \`soloai pull\` to retry.`);
   }
 }
 
@@ -1957,8 +1957,8 @@ async function pullForScope(
   const recordKey = await checkoutRecordKey(localConfig);
   const workspaceKey = revisionField === 'lastPullRev' && localConfig.scope === 'project' ? recordKey : undefined;
 
-  // Step 1: refresh team repo (git pull, or HTTP /repo materialization)
-  const pullSpin = (await spinner(`[${scopeLabel}] Pulling team repo...`)).start();
+  // Step 1: refresh repo (git pull, or local mode)
+  const pullSpin = (await spinner(`[${scopeLabel}] Pulling repo...`)).start();
   let currentRev: string | null = null;
   // A failed submodule update holds the rev back below so the next pull
   // retries (see refreshTeamRepo).
@@ -1975,7 +1975,7 @@ async function pullForScope(
     if (result && submodulesFailed) { result.resourceSyncFailed = true; result.delivery = 'failed'; }
 
     submodulesChanged = refresh.submodulesChanged;
-    const outcome = `[${scopeLabel}] Team repo: ${refresh.label}`;
+    const outcome = `[${scopeLabel}] Repo: ${refresh.label}`;
     pullSpin.succeed(outcome);
     log.debug(outcome);
   } catch (e) {
@@ -2078,7 +2078,7 @@ async function pullForScope(
   if (!freshConfig) {
     if (result) { result.resourceSyncFailed = true; result.delivery = 'failed'; }
 
-    log.error(`[${scopeLabel}] Team config (soloai.yaml) is missing or cannot be read. Fix it in the team repo and retry.`);
+    log.error(`[${scopeLabel}] Config (soloai.yaml) is missing or cannot be read. Fix it in your repo and retry.`);
     process.exitCode = 1;
 
     return;
@@ -2348,7 +2348,7 @@ async function pullForScope(
     const { syncTeamModelProfiles } = await import('./models-cmd.js');
     modelCatalogHint = await syncTeamModelProfiles(localConfig, { dryRun: options.dryRun });
   } catch (error) {
-    log.warn(`[${scopeLabel}] Team model profiles were not updated: ${error instanceof Error ? error.message : String(error)}`);
+    log.warn(`[${scopeLabel}] Model profiles were not updated: ${error instanceof Error ? error.message : String(error)}`);
   }
 
   // Before anything probes which tools this checkout has; once, like a new
@@ -2482,7 +2482,7 @@ async function pullForScope(
               await getHandler('rules').reclaimReservedRuleCopies(freshConfig, localConfig, record.ledger);
               await record.save();
             } catch (error) {
-              log.warn(`[${scopeLabel}] The earlier copy of the team rule soloai-context was not reclaimed: ${error instanceof Error ? error.message : String(error)}. Run \`soloai pull --force\` to retry.`);
+              log.warn(`[${scopeLabel}] The earlier copy of the rule soloai-context was not reclaimed: ${error instanceof Error ? error.message : String(error)}. Run \`soloai pull --force\` to retry.`);
             }
           }
 
@@ -2506,7 +2506,7 @@ async function pullForScope(
             try {
               ({ items } = await resolveDesiredRules(freshConfig, localConfig, roleContext));
             } catch (error) {
-              log.warn(`[${scopeLabel}] Could not resolve the team rules, so no OpenCode rules glob, older rule copy or, in user scope, tool's own rules file (such as ~/.codex/AGENTS.md) was updated: ${error instanceof Error ? error.message : String(error)}. Run \`soloai pull\` to retry.`);
+              log.warn(`[${scopeLabel}] Could not resolve the rules, so no OpenCode rules glob, older rule copy or, in user scope, tool's own rules file (such as ~/.codex/AGENTS.md) was updated: ${error instanceof Error ? error.message : String(error)}. Run \`soloai pull\` to retry.`);
             }
 
             if (items !== undefined) {
@@ -3065,7 +3065,7 @@ async function pullForScope(
         // deployed skill that differs from its team-repo source (local edits or
         // unpushed files). Keep + warn instead of silently destroying work.
         if (!await safeToRemoveAgainstAny(skillDir, knownRepoSkillSources?.get(dir))) {
-          warnOnce(`[${scopeLabel}] Kept skill "${dir}" (${tool}): it has local changes or unpushed files not in the team repo (or could not be verified). Push or back them up, then delete it manually.`);
+          warnOnce(`[${scopeLabel}] Kept skill "${dir}" (${tool}): it has local changes or unpushed files not in the repo (or could not be verified). Push or back them up, then delete it manually.`);
           continue;
         }
 
@@ -3528,7 +3528,7 @@ export function compileCulture(raw: string): string | null {
         SOLOAI_CULTURE_START,
         '<!-- DO NOT EDIT: This section is auto-managed by soloai -->',
         '',
-        '## Team Culture (soloai)',
+        '## Culture (soloai)',
         '',
         ...lines,
         SOLOAI_CULTURE_END,
@@ -3643,9 +3643,9 @@ async function syncManagedInstructions(
   const { targets, opencodeFallback, opencodeFallbackStale } = resolved;
 
   if (opencodeFallback && opencodeFallbackStale) {
-    log.warn(`[${scopeLabel}] OpenCode reads the team instructions from ${opencodeFallback}, its fallback while ~/.config/opencode/AGENTS.md does not exist, but soloai no longer updates them there: Claude Code is excluded or not installed. Create that AGENTS.md to have soloai deliver them to OpenCode's own file, or remove the soloai blocks from ${opencodeFallback}.`);
+    log.warn(`[${scopeLabel}] OpenCode reads SoloAI instructions from ${opencodeFallback}, its fallback while ~/.config/opencode/AGENTS.md does not exist, but soloai no longer updates them there: Claude Code is excluded or not installed. Create that AGENTS.md to have soloai deliver them to OpenCode's own file, or remove the soloai blocks from ${opencodeFallback}.`);
   } else if (opencodeFallback) {
-    log.info(`[${scopeLabel}] OpenCode reads the team instructions from ${opencodeFallback}, its fallback while ~/.config/opencode/AGENTS.md does not exist, so soloai lists no second copy in its instructions. OpenCode V2, which reads neither, gets them from ~/.config/opencode/soloai-context.md through soloai's plugin. Create that AGENTS.md to have soloai list OpenCode's own file instead.`);
+    log.info(`[${scopeLabel}] OpenCode reads SoloAI instructions from ${opencodeFallback}, its fallback while ~/.config/opencode/AGENTS.md does not exist, so soloai lists no second copy in its instructions. OpenCode V2, which reads neither, gets them from ~/.config/opencode/soloai-context.md through soloai's plugin. Create that AGENTS.md to have soloai list OpenCode's own file instead.`);
   }
 
   // Retired files are cleaned after hook reconciliation, using the delivery
@@ -3684,7 +3684,7 @@ async function syncManagedInstructions(
     }
   } catch (e) {
     opencodeReady = false;
-    log.warn(`[${scopeLabel}] Failed to list the team instructions in OpenCode's config: ${e instanceof Error ? e.message : String(e)}. Run \`soloai doctor\`, which names the config file and the entry to add by hand.`);
+    log.warn(`[${scopeLabel}] Failed to list SoloAI instructions in OpenCode's config: ${e instanceof Error ? e.message : String(e)}. Run \`soloai doctor\`, which names the config file and the entry to add by hand.`);
   }
 
   // Hook targets (Pi, OMP, Hermes, Codex) are reported after the hooks are
@@ -3695,7 +3695,7 @@ async function syncManagedInstructions(
 
   if (dryRun || reached.length === 0) return { blocks, reached };
 
-  if (blocks.culture) log.success('Synced team culture');
+  if (blocks.culture) log.success('Synced culture');
 
   if (blocks.claudemd) log.success(`[${scopeLabel}] Synced shared instructions (${claudemdFiles} file(s))`);
 
@@ -4886,7 +4886,7 @@ async function reconcileHooksAllScopes(
 
       if (!teamConfig) {
         scopeRecorder?.failed('hooks');
-        errors.push(`[${installScopeName(localConfig.scope)}] Hooks: team config could not be loaded`);
+        errors.push(`[${installScopeName(localConfig.scope)}] Hooks: config (soloai.yaml) could not be loaded`);
         continue;
       }
 
@@ -4914,7 +4914,7 @@ async function reconcileHooksAllScopes(
       // A dry run wrote nothing: its preview keeps the files that held entries before, too.
       if (!options.dryRun) scopeRecorder?.succeeded('hooks');
 
-      if (!reconciled.ok) errors.push(`[${installScopeName(localConfig.scope)}] Team hooks could not be resolved`);
+      if (!reconciled.ok) errors.push(`[${installScopeName(localConfig.scope)}] Hooks could not be resolved`);
 
       if (localConfig === projectConfig) unwritten.push(...(reconciled.unwritten ?? []).map((tool) => `hooks for ${tool}`));
 
@@ -5071,7 +5071,7 @@ async function reconcileMcpAllScopes(
       const teamConfig = await loadTeamConfig(localConfig.repo.localPath, localConfig);
 
       if (!teamConfig) {
-        errors.push(`[${installScopeName(localConfig.scope)}] MCP: team config could not be loaded`);
+        errors.push(`[${installScopeName(localConfig.scope)}] MCP: config (soloai.yaml) could not be loaded`);
         continue;
       }
 
@@ -5082,7 +5082,7 @@ async function reconcileMcpAllScopes(
         dryRun: options.dryRun, teamEnv: await scopeEnv(localConfig, teamEnvs),
       });
 
-      if (unresolved) errors.push(`[${installScopeName(localConfig.scope)}] Team MCP configuration could not be resolved`);
+      if (unresolved) errors.push(`[${installScopeName(localConfig.scope)}] MCP configuration could not be resolved`);
 
       const applied = changes.filter((c) => c.action !== 'skipped');
       const named = new Set<string>();
@@ -5111,7 +5111,7 @@ async function reconcileMcpAllScopes(
         }
       }
     } catch (e) {
-      log.warn(`[${installScopeName(localConfig.scope)}] Team MCP servers were not applied: ${e instanceof Error ? e.message : String(e)}. `
+      log.warn(`[${installScopeName(localConfig.scope)}] MCP servers were not applied: ${e instanceof Error ? e.message : String(e)}. `
         + 'Fix the cause, then run `soloai pull` again.');
       errors.push(`[${installScopeName(localConfig.scope)}] MCP: ${e instanceof Error ? e.message : String(e)}`);
     }

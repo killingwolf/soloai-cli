@@ -181,7 +181,7 @@ async function scopeEntry(localConfig: LocalConfig, inShells = true): Promise<{ 
 
   // A field holding a tab or a newline cannot be stored in the line format.
   if (localConfig.scope === 'project' && /[\t\n]/.test(localConfig.projectRoot ?? '')) {
-    throw new Error('This project path contains a tab or newline and cannot be registered for team env routing. Rename the project directory, then run `soloai pull` again.');
+    throw new Error('This project path contains a tab or newline and cannot be registered for env routing. Rename the project directory, then run `soloai pull` again.');
   }
 
   if (fields.some((field) => /[\t\n]/.test(field))) return null;
@@ -208,20 +208,20 @@ export async function registerEnvScope(localConfig: LocalConfig, inShells: boole
     entry = await scopeEntry(localConfig, inShells);
   } catch (error) {
     const owner = localConfig.scope === 'project' ? localConfig.projectRoot : 'the user scope';
-    const message = `Could not register team env for ${owner}: ${error instanceof Error ? error.message : String(error)}`;
+    const message = `Could not register env for ${owner}: ${error instanceof Error ? error.message : String(error)}`;
     log.warn(message);
     throw new Error(message, { cause: error });
   }
 
   if (entry === 'repository-unreadable') {
-    const message = `Could not register team env for ${localConfig.projectRoot}: git could not read the repository there, so its directories cannot be routed to this project's env. Run \`git status\` there to see why, then run \`soloai pull\` again.`;
+    const message = `Could not register env for ${localConfig.projectRoot}: git could not read the repository there, so its directories cannot be routed to this project's env. Run \`git status\` there to see why, then run \`soloai pull\` again.`;
     log.warn(message);
     throw new Error(message);
   }
 
   if (!entry) {
     const owner = localConfig.scope === 'project' ? localConfig.projectRoot : 'the user scope';
-    const message = `Could not register team env for ${owner}: its path cannot be represented in the env routing registry.`;
+    const message = `Could not register env for ${owner}: its path cannot be represented in the env routing registry.`;
     log.warn(message);
     throw new Error(message);
   }
@@ -234,13 +234,13 @@ export async function registerEnvScope(localConfig: LocalConfig, inShells: boole
 
   if (update.kind === 'unreadable') {
     const owner = localConfig.scope === 'project' ? localConfig.projectRoot : 'the user scope';
-    log.warn(`Could not register team env for ${owner}: ${update.reason}`);
+    log.warn(`Could not register env for ${owner}: ${update.reason}`);
     throw new EnvScopesUnreadableError(update.reason);
   }
 
   if (update.kind === 'busy') {
     const owner = localConfig.scope === 'project' ? localConfig.projectRoot : 'the user scope';
-    const message = `Could not register team env for ${owner}: the env routing registry lock stayed busy for five seconds. Run \`soloai pull\` again.`;
+    const message = `Could not register env for ${owner}: the env routing registry lock stayed busy for five seconds. Run \`soloai pull\` again.`;
     log.warn(message);
     throw new Error(message);
   }
@@ -277,7 +277,7 @@ async function clearEnvScopePending(projectRoot: string): Promise<void> {
 export class EnvScopesUnreadableError extends Error {
   constructor(reason: string) {
     super(`Could not read ${envScopesPath()} (${reason}), the registry that routes each directory to its scope's env. `
-      + 'It was left as it is, so no project registered in it is lost, and shells load no team env while it cannot be read. '
+      + 'It was left as it is, so no project registered in it is lost, and shells load no soloai env while it cannot be read. '
       + 'Fix its permissions, then run `soloai pull` again.');
     this.name = 'EnvScopesUnreadableError';
   }
@@ -295,7 +295,7 @@ async function userScopeLine(): Promise<string | null> {
   const team = user ? await loadTeamConfig(user.repo.localPath, user) : null;
 
   if (!user || !team) {
-    log.warn('Could not read the user scope\'s config or its team\'s soloai.yaml, so its env stays out of shells. Fix that config, then run `soloai pull` outside any project.');
+    log.warn('Could not read the user scope\'s config or its soloai.yaml, so its env stays out of shells. Fix that config, then run `soloai pull` outside any project.');
 
     return `${USER_LINE}-\t0\t-`;
   }
@@ -650,7 +650,7 @@ export async function writeEnvLoader(): Promise<void> {
  * can put back what the member had before).
  */
 function envLoaderScript({ loaderFile, scopesFile, userEnvSh, windows }: { loaderFile: string; scopesFile: string; userEnvSh: string; windows: boolean }): string {
-  return `# DO NOT EDIT: written by soloai. Loads the team env of the scope that governs
+  return `# DO NOT EDIT: written by soloai. Loads the soloai env of the scope that governs
 # the shell's directory (#1018).
 # Only bash and zsh run it. The block can sit in ~/.profile, which a POSIX sh
 # login shell reads too: that shell returns here, before anything it cannot parse.

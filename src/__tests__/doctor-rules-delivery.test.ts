@@ -296,8 +296,8 @@ describe('doctor — rules delivered on disk', () => {
 
     const check = await rulesCheck('omp');
     expect(await check.check()).toBe(false);
-    expect(check.fix).toContain('not written, as another team rule has its flat name: fe/style');
-    expect(check.fix).toContain('rename one of them in the team repo');
+    expect(check.fix).toContain('not written, as another rule has its flat name: fe/style');
+    expect(check.fix).toContain('rename one of them in your repo');
   });
 
   it.each([
@@ -312,10 +312,10 @@ describe('doctor — rules delivered on disk', () => {
 
     const check = await rulesCheck(tool);
     expect(await check.check()).toBe(false);
-    expect(check.fix).toContain('not written, as another team rule has its flat name');
+    expect(check.fix).toContain('not written, as another rule has its flat name');
     expect(check.fix).toContain('fe.style/x');
     expect(check.fix).toContain('fe/style.x');
-    expect(check.fix).toContain('rename one of them in the team repo');
+    expect(check.fix).toContain('rename one of them in your repo');
 
     localConfig.disabledAgents = [tool];
     expect((await checks()).some((c) => c.name === `Rules delivered to ${tool}`)).toBe(false);
@@ -431,7 +431,7 @@ describe('doctor — rules delivered on disk', () => {
 
     expect(await (await rulesCheck('opencode')).check()).toBe(true);
 
-    const active = await namedCheck('Team rules are active in opencode');
+    const active = await namedCheck('Rules are active in opencode');
     expect(active).toBeDefined();
     expect(await active!.check()).toBe(false);
     expect(active!.fix).toContain('rules/*.md');
@@ -442,14 +442,14 @@ describe('doctor — rules delivered on disk', () => {
     await installOpencode();
     await writeOpencodeConfig({ instructions: ['CONVENTIONS.md', `${path.join(homeDir, OPENCODE_RULES)}/*.md`] });
 
-    expect(await (await namedCheck('Team rules are active in opencode'))!.check()).toBe(true);
+    expect(await (await namedCheck('Rules are active in opencode'))!.check()).toBe(true);
   });
 
   it('fails on the relative rules/*.md an earlier release wrote, which loads the project\'s rules (#946)', async () => {
     await installOpencode();
     await writeOpencodeConfig({ instructions: ['rules/*.md', `${path.join(homeDir, OPENCODE_RULES)}/*.md`] });
 
-    const active = await namedCheck('Team rules are active in opencode');
+    const active = await namedCheck('Rules are active in opencode');
     expect(await active!.check()).toBe(false);
     expect(active!.fix).toContain('`rules/*.md`');
     expect(active!.fix).toContain('session');
@@ -460,7 +460,7 @@ describe('doctor — rules delivered on disk', () => {
     const root = path.join(homeDir, OPENCODE_RULES);
     await writeOpencodeConfig({ instructions: [`${root}/*.md`, `${root}/mine/*.md`] });
 
-    expect(await (await namedCheck('Team rules are active in opencode'))!.check()).toBe(true);
+    expect(await (await namedCheck('Rules are active in opencode'))!.check()).toBe(true);
   });
 
   it('fails until the directory of a namespaced rule has its own glob (#946)', async () => {
@@ -469,19 +469,19 @@ describe('doctor — rules delivered on disk', () => {
     const root = path.join(homeDir, OPENCODE_RULES);
     await writeOpencodeConfig({ instructions: [`${root}/*.md`] });
 
-    const active = await namedCheck('Team rules are active in opencode');
+    const active = await namedCheck('Rules are active in opencode');
     expect(await active!.check()).toBe(false);
     expect(active!.fix).toContain(`\`${root}/fe/*.md\``);
 
     await writeOpencodeConfig({ instructions: [`${root}/*.md`, `${root}/fe/*.md`] });
-    expect(await (await namedCheck('Team rules are active in opencode'))!.check()).toBe(true);
+    expect(await (await namedCheck('Rules are active in opencode'))!.check()).toBe(true);
   });
 
   it('fails when opencode.json cannot be parsed, which is when the pull skipped it', async () => {
     await installOpencode();
     await writeOpencodeConfig('{ not json');
 
-    const active = await namedCheck('Team rules are active in opencode');
+    const active = await namedCheck('Rules are active in opencode');
     expect(await active!.check()).toBe(false);
     expect(active!.fix).toContain('could not be read');
     expect(active!.fix).toContain('Fix the file, then run `soloai pull`.');
@@ -495,7 +495,7 @@ describe('doctor — rules delivered on disk', () => {
     // Only the root file lists a glob, the one earlier releases wrote.
     await fse.writeJson(path.join(projectRoot, 'opencode.json'), { instructions: ['.opencode/rules/*.md'] });
 
-    const active = await namedCheck('Team rules are active in opencode');
+    const active = await namedCheck('Rules are active in opencode');
     expect(await active!.check()).toBe(false);
     // The file is missing, not broken: a plain pull writes it.
     expect(active!.fix).toContain(`${path.join(projectRoot, '.opencode', 'opencode.json')} does not list \`.opencode/rules/**/*.md\``);
@@ -503,7 +503,7 @@ describe('doctor — rules delivered on disk', () => {
     expect(active!.fix).toContain('Run `soloai pull`.');
 
     await fse.writeJson(path.join(projectRoot, '.opencode', 'opencode.json'), { instructions: ['.opencode/rules/**/*.md'] });
-    expect(await (await namedCheck('Team rules are active in opencode'))!.check()).toBe(true);
+    expect(await (await namedCheck('Rules are active in opencode'))!.check()).toBe(true);
   });
 
   it.each(['user', 'project'] as const)('reports stale OpenCode activation after the last %s rule is removed', async (scope) => {
@@ -520,18 +520,18 @@ describe('doctor — rules delivered on disk', () => {
     await fse.remove(path.join(repoPath, 'rules'));
     await fse.writeJson(configFile, { instructions: ['CONVENTIONS.md', glob] });
 
-    const active = await namedCheck('Team rules are active in opencode');
+    const active = await namedCheck('Rules are active in opencode');
     expect(active).toBeDefined();
     expect(await active!.check()).toBe(false);
     expect(active!.fix).toContain(`\`${glob}\``);
     expect(active!.fix).toContain('Run `soloai pull`.');
 
     await fse.writeJson(configFile, { instructions: ['CONVENTIONS.md'] });
-    expect(await namedCheck('Team rules are active in opencode')).toBeUndefined();
+    expect(await namedCheck('Rules are active in opencode')).toBeUndefined();
   });
 
   it('emits no opencode activation check while opencode is not installed here', async () => {
-    expect(await namedCheck('Team rules are active in opencode')).toBeUndefined();
+    expect(await namedCheck('Rules are active in opencode')).toBeUndefined();
   });
 
   it('fails when the Hermes SOUL.md block is gone', async () => {
@@ -542,7 +542,7 @@ describe('doctor — rules delivered on disk', () => {
     vi.stubEnv('HERMES_HOME', hermesHome);
     await fse.writeFile(path.join(hermesHome, 'SOUL.md'), 'My own standing instructions\n');
 
-    const soul = await namedCheck('Team rules are inlined in Hermes SOUL.md');
+    const soul = await namedCheck('Rules are inlined in Hermes SOUL.md');
     expect(soul).toBeDefined();
     expect(await soul!.check()).toBe(false);
     expect(soul!.fix).toContain('carries no soloai rules block');
@@ -557,9 +557,9 @@ describe('doctor — rules delivered on disk', () => {
       '<!-- [soloai:rules:start] -->\nBody of coding-style\n<!-- [soloai:rules:end] -->\n',
     );
 
-    const soul = await namedCheck('Team rules are inlined in Hermes SOUL.md');
+    const soul = await namedCheck('Rules are inlined in Hermes SOUL.md');
     expect(await soul!.check()).toBe(false);
-    expect(soul!.fix).toContain('not what the team rules inline to');
+    expect(soul!.fix).toContain('not what the rules inline to');
   });
 
   it('passes when the Hermes block holds every team rule body', async () => {
@@ -571,7 +571,7 @@ describe('doctor — rules delivered on disk', () => {
       '<!-- [soloai:rules:start] -->\nBody of coding-style\n\nBody of reviews\n<!-- [soloai:rules:end] -->\n',
     );
 
-    expect(await (await namedCheck('Team rules are inlined in Hermes SOUL.md'))!.check()).toBe(true);
+    expect(await (await namedCheck('Rules are inlined in Hermes SOUL.md'))!.check()).toBe(true);
   });
 
   it('passes when the Hermes block holds a path-scoped rule the way pull inlines it (#938)', async () => {
@@ -585,19 +585,19 @@ describe('doctor — rules delivered on disk', () => {
         + 'Applies to files matching: src/**\nBody of reviews\n<!-- [soloai:rules:end] -->\n',
     );
 
-    expect(await (await namedCheck('Team rules are inlined in Hermes SOUL.md'))!.check()).toBe(true);
+    expect(await (await namedCheck('Rules are inlined in Hermes SOUL.md'))!.check()).toBe(true);
   });
 
   it('emits no Hermes check while Hermes is not installed here', async () => {
     vi.stubEnv('HERMES_HOME', path.join(tempDir, 'no-hermes'));
 
-    expect(await namedCheck('Team rules are inlined in Hermes SOUL.md')).toBeUndefined();
+    expect(await namedCheck('Rules are inlined in Hermes SOUL.md')).toBeUndefined();
   });
 
   describe('Cursor workspaces outside the home directory (#1197)', () => {
     const CURSOR_HOOKS = '.cursor/hooks.json';
-    const OUTSIDE_HOME = 'Team rules reach Cursor workspaces outside the home directory';
-    const WITH_ENV_HINT = 'Team rules and the team env hint fit one Cursor hook reply';
+    const OUTSIDE_HOME = 'Rules reach Cursor workspaces outside the home directory';
+    const WITH_ENV_HINT = 'Rules and the env hint fit one Cursor hook reply';
 
     async function writeCursorHooks(sessionStart: unknown[]): Promise<void> {
       await fse.outputFile(path.join(homeDir, CURSOR_HOOKS), JSON.stringify({ version: 1, hooks: { sessionStart } }));
@@ -714,7 +714,7 @@ describe('doctor — rules delivered on disk', () => {
     });
 
     it('does not compare SOUL.md with the project rules, which only a user-scope pull writes there', async () => {
-      expect(await namedCheck('Team rules are inlined in Hermes SOUL.md')).toBeUndefined();
+      expect(await namedCheck('Rules are inlined in Hermes SOUL.md')).toBeUndefined();
     });
 
     it('notes that Hermes gets no project rules, and why', async () => {
@@ -816,7 +816,7 @@ describe('doctor — rules delivered on disk', () => {
       const check = (await namedCheck(checkNameFor(tool)))!;
       expect(await check.check()).toBe(false);
       expect(check.fix).toContain(agentsMd);
-      expect(check.fix).toContain('not what the team rules inline to');
+      expect(check.fix).toContain('not what the rules inline to');
       expect(check.fix).toContain('Run `soloai pull` to rewrite it.');
       expect(check.fix).not.toContain('--force');
     });
@@ -974,10 +974,10 @@ describe('doctor — rules delivered on disk', () => {
 
     expect(forDoctor.filter((n) => !forPull.includes(n)).sort()).toEqual([
       'Agents delivered to claude',
-      'No team instruction blocks are left in files no tool loads them from',
+      'No SoloAI instruction blocks are left in files no tool loads them from',
       'Rules delivered to claude',
       'Rules delivered to cursor',
-      'Team instructions are current for cursor',
+      'SoloAI instructions are current for cursor',
     ]);
     // Everything the pull stage keeps is also in the doctor stage.
     expect(forPull.filter((n) => !forDoctor.includes(n))).toEqual([]);

@@ -266,7 +266,7 @@ async function installProbeOf(
 }
 
 /** The surfaces `locate` gates per tool, as a fix names them. */
-const GATED_SURFACES = [['rules', 'rules'], ['blocks', 'team instructions'], ['agents', 'agents'], ['mcp', 'MCP servers']] as const;
+const GATED_SURFACES = [['rules', 'rules'], ['blocks', 'SoloAI instructions'], ['agents', 'agents'], ['mcp', 'MCP servers']] as const;
 
 /**
  * A tool can take its skills while another of its surfaces waits for a root
@@ -539,7 +539,7 @@ async function buildHookChecks(
         if (gate.kind === 'openclaw-hooks-enabled' && hooksDir !== undefined && await pathExists(path.join(hooksDir, OPENCLAW_HOOK_DIR))) {
           checks.push(...await readGateChecks([gate], { summary: `${path.join(hooksDir, OPENCLAW_HOOK_DIR)} holds soloai's hook`, noun: 'hook', names: [] }));
         } else if (gate.kind === 'openclaw-plugins-enabled' && await pathExists(gate.plugin)) {
-          checks.push(...await readGateChecks([gate], { summary: `${gate.plugin} holds the team's hooks`, noun: 'hooks', names: [] }));
+          checks.push(...await readGateChecks([gate], { summary: `${gate.plugin} holds soloai's hooks`, noun: 'hooks', names: [] }));
         }
       }
 
@@ -641,7 +641,7 @@ function sessionHookRulesCheck(tool: string, settingsPath: string): Check {
     },
     fix: `The soloai SessionStart and SubagentStart entries in ${settingsPath} must both exist and set `
       + `\`additionalContextLimit: 0\`. Without them ${tool} keeps only the start and end of a large set of `
-      + 'team rules and instructions, and a fresh subagent gets none. Run `soloai pull` to rewrite them'
+      + 'rules and instructions, and a fresh subagent gets none. Run `soloai pull` to rewrite them'
       + (isCodexTrustGatedTool(tool)
         ? ' (soloai trusts them in Codex; with `codexTrustEnabled: false`, approve them in Codex /hooks).'
         : '.'),
@@ -959,20 +959,20 @@ export async function buildChecks(ctx: DoctorContext, stage: CheckStage = 'docto
 
   checks.push(
     {
-      name: 'Team repo exists locally',
+      name: 'Repo exists locally',
       source: 'local',
       check: async () => pathExists(localConfig.repo.localPath),
-      fix: 'Run `soloai init` to clone the team repo',
+      fix: 'Run `soloai init` to clone the repo',
     },
     {
-      name: 'Team config (soloai.yaml) is valid',
+      name: 'Config (soloai.yaml) is valid',
       source: 'local',
       check: async () => {
         const config = await loadTeamConfig(localConfig.repo.localPath, localConfig);
 
         return config !== null;
       },
-      fix: 'Check soloai.yaml in team repo for syntax errors',
+      fix: 'Check soloai.yaml in your repo for syntax errors',
     },
     {
       // A contribution is kept locally when it cannot be published. Without
@@ -989,7 +989,7 @@ export async function buildChecks(ctx: DoctorContext, stage: CheckStage = 'docto
         return (await listPendingLearnings(localConfig)).length === 0;
       },
       fix: 'Run `soloai pull` to publish them. If they stay queued, check that you '
-        + 'can push to the team repo (run with --verbose to see the push error).',
+        + 'can push to the repo (run with --verbose to see the push error).',
     },
     {
       // A score label waits on this machine until a push or a pull publishes it.
@@ -1072,7 +1072,7 @@ function buildWorkspaceChildrenChecks(localConfig: LocalConfig): Check[] {
     reportedByPull: 'workspace-children',
     check: async () => found.leftOut.length === 0,
     fix: `${found.leftOut.map((child) => `${child.path} is left out: ${child.reason}`).join('; ')}. `
-      + 'Set each one up with this workspace\'s team repo (`soloai init <team repo>` there) to include it.',
+      + 'Set each one up with this workspace\'s repo (`soloai init <repo>` there) to include it.',
   }];
 }
 
@@ -1280,7 +1280,7 @@ export async function doctor(options: DoctorOptions): Promise<boolean> {
       try {
         await releaseRemovedCheckoutHooks(ctx.teamConfig, localConfig);
       } catch (e) {
-        log.warn(`Could not remove the team hooks a removed checkout left in HOME: ${e instanceof Error ? e.message : String(e)}. Run soloai doctor --fix again.`);
+        log.warn(`Could not remove the soloai hooks a removed checkout left in HOME: ${e instanceof Error ? e.message : String(e)}. Run soloai doctor --fix again.`);
       }
     }
   }

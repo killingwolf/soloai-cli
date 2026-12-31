@@ -442,7 +442,7 @@ describe('instruction block targets on real CLI pull (#945)', () => {
     const result = await pullAs(member, [], { HERMES_HOME: hermesHome });
     expect(result.code, result.output).toBe(0);
 
-    expect(result.output).toMatch(/hermes cannot load this project's team instructions: they are \d+ characters, over the 4000-character limit/);
+    expect(result.output).toMatch(/hermes cannot load this project's SoloAI instructions: they are \d+ characters, over the 4000-character limit/);
     expect(fs.readFileSync(path.join(member.projectRoot, 'AGENTS.md'), 'utf8')).toBe(PROJECT_AGENTS_MD);
   });
 
@@ -497,7 +497,7 @@ describe('instruction block targets on real CLI pull (#945)', () => {
     expect(fs.readFileSync(path.join(fallback.home, '.claude', 'CLAUDE.md'), 'utf8')).toContain(CLAUDEMD_START);
     expect(fs.readFileSync(fallbackContext, 'utf8')).toContain(CLAUDEMD_START);
     expect(listed()).toEqual([]);
-    expect(viaClaude.output).toContain('OpenCode reads the team instructions from');
+    expect(viaClaude.output).toContain('OpenCode reads SoloAI instructions from');
     const recall = await runCLI(['recall', 'enable'], env, fallback.sandbox);
     expect(recall.code, recall.output).toBe(0);
     expect(fs.readFileSync(fallbackContext, 'utf8')).toContain(RECALL_START);
@@ -521,17 +521,17 @@ describe('instruction block targets on real CLI pull (#945)', () => {
     };
 
     const healthy = await doctor();
-    expect(healthy.get('Team instructions are current for opencode')?.ok).toBe(true);
-    expect(healthy.get('Team instructions are listed in opencode instructions')?.ok).toBe(true);
-    expect(healthy.get('No team instruction blocks are left in files no tool loads them from')?.ok).toBe(true);
+    expect(healthy.get('SoloAI instructions are current for opencode')?.ok).toBe(true);
+    expect(healthy.get('SoloAI instructions are listed in opencode instructions')?.ok).toBe(true);
+    expect(healthy.get('No SoloAI instruction blocks are left in files no tool loads them from')?.ok).toBe(true);
 
     fs.writeFileSync(path.join(member.projectRoot, '.opencode', 'opencode.json'), '{}\n');
     fs.appendFileSync(path.join(member.projectRoot, 'AGENTS.md'), `\n${CLAUDEMD_START}\nold\n${CLAUDEMD_END}\n`);
     const broken = await doctor();
-    expect(broken.get('Team instructions are listed in opencode instructions')).toMatchObject({ ok: false });
-    expect(broken.get('Team instructions are listed in opencode instructions')?.fix).toContain('.opencode/soloai-context.md');
-    expect(broken.get('No team instruction blocks are left in files no tool loads them from')).toMatchObject({ ok: false });
-    expect(broken.get('No team instruction blocks are left in files no tool loads them from')?.fix).toContain('AGENTS.md');
+    expect(broken.get('SoloAI instructions are listed in opencode instructions')).toMatchObject({ ok: false });
+    expect(broken.get('SoloAI instructions are listed in opencode instructions')?.fix).toContain('.opencode/soloai-context.md');
+    expect(broken.get('No SoloAI instruction blocks are left in files no tool loads them from')).toMatchObject({ ok: false });
+    expect(broken.get('No SoloAI instruction blocks are left in files no tool loads them from')?.fix).toContain('AGENTS.md');
   });
 
   const ALL_FILE_TOOLS = ['.claude/skills', '.cursor/skills', '.codebuddy/skills', '.workbuddy/skills', '.opencode/skills', '.omp/skills', '.pi/skills'];
@@ -867,22 +867,22 @@ describe('OpenCode V2 delivery through the soloai plugin (#993 bug 6)', () => {
     fs.writeFileSync(path.join(member.projectRoot, '.opencode', 'opencode.json'), '{}\n');
 
     const v2 = await doctor(withOpencode('opencode v2.0.24'));
-    expect(v2.get('Team rules are active in opencode')?.ok).toBe(true);
-    expect(v2.get('opencode adds the team instructions to its prompt')?.ok).toBe(true);
-    expect(v2.has('Team instructions are listed in opencode instructions')).toBe(false);
+    expect(v2.get('Rules are active in opencode')?.ok).toBe(true);
+    expect(v2.get('opencode adds SoloAI instructions to its prompt')?.ok).toBe(true);
+    expect(v2.has('SoloAI instructions are listed in opencode instructions')).toBe(false);
 
     const plugin = path.join(member.home, '.config', 'opencode', 'plugin', 'soloai-hooks.ts');
     fs.rmSync(plugin);
     const noPlugin = await doctor(withOpencode('opencode v2.0.24'));
-    for (const name of ['Team rules are active in opencode', 'opencode adds the team instructions to its prompt']) {
+    for (const name of ['Rules are active in opencode', 'opencode adds SoloAI instructions to its prompt']) {
       expect(noPlugin.get(name)).toMatchObject({ ok: false });
       expect(noPlugin.get(name)?.fix).toContain(plugin);
     }
 
     const v1 = await doctor(withOpencode('1.18.35'));
-    expect(v1.get('Team rules are active in opencode')).toMatchObject({ ok: false });
-    expect(v1.get('Team rules are active in opencode')?.fix).toContain('`instructions`');
-    expect(v1.get('Team instructions are listed in opencode instructions')).toMatchObject({ ok: false });
-    expect(v1.has('opencode adds the team instructions to its prompt')).toBe(false);
+    expect(v1.get('Rules are active in opencode')).toMatchObject({ ok: false });
+    expect(v1.get('Rules are active in opencode')?.fix).toContain('`instructions`');
+    expect(v1.get('SoloAI instructions are listed in opencode instructions')).toMatchObject({ ok: false });
+    expect(v1.has('opencode adds SoloAI instructions to its prompt')).toBe(false);
   });
 });

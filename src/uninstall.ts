@@ -2175,12 +2175,12 @@ function printSummary(plan: RemovalPlan, agentFilter?: string): void {
   if (plan.agyHookFile !== null) console.log(`   Antigravity Hooks: ${plan.agyHookFile} (the "soloai" entry)`);
 
   if (plan.bridgedTeamHookFiles.length > 0) {
-    console.log(`   Team hooks soloai runs (${plan.bridgedTeamHookFiles.length} files):`);
+    console.log(`   SoloAI hooks (${plan.bridgedTeamHookFiles.length} files):`);
 
     for (const file of plan.bridgedTeamHookFiles) console.log(`     ${file}`);
   }
 
-  for (const dir of plan.deliveredFolderDirs) console.log(`   Team folders delivered in a worktree: ${dir}`);
+  for (const dir of plan.deliveredFolderDirs) console.log(`   SoloAI folders delivered in a worktree: ${dir}`);
 
   if (plan.piHookFiles.length > 0) {
     console.log(`   Pi Hooks (${plan.piHookFiles.length} files):`);
@@ -3128,7 +3128,7 @@ async function executeRemoval(
   for (const file of plan.bridgedTeamHookFiles) {
     try {
       await remove(file);
-      log.success(`Removed the team hooks soloai runs from ${file}`);
+      log.success(`Removed soloai hooks from ${file}`);
     } catch (e) {
       log.warn(`Failed to remove ${file}: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -3139,7 +3139,7 @@ async function executeRemoval(
       await removeOpenClawTeamHooks();
       await removeOpenClawA2aControl();
     } catch (e) {
-      log.warn(`Failed to remove the soloai OpenClaw team hooks plugin: ${e instanceof Error ? e.message : String(e)}`);
+      log.warn(`Failed to remove the soloai OpenClaw hooks plugin: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 
@@ -3177,7 +3177,7 @@ async function executeRemoval(
     try {
       const { reconcileOpencodeInstructions } = await import('./resources/opencode-config.js');
 
-      if (await reconcileOpencodeInstructions(config, entry, false, 'team instructions')) log.success(`Removed "${entry}" from the instructions of ${config}`);
+      if (await reconcileOpencodeInstructions(config, entry, false, 'SoloAI instructions')) log.success(`Removed "${entry}" from the instructions of ${config}`);
     } catch (e) {
       log.warn(`Failed to remove "${entry}" from the instructions of ${config}: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -3403,7 +3403,7 @@ async function executeRemoval(
         await removeIfEmpty(path.dirname(dir));
       }
 
-      log.success(`Removed the team folders delivered in ${dir}${kept.length > 0 ? ` but ${kept.join(', ')}` : ''}`);
+      log.success(`Removed soloai folders delivered in ${dir}${kept.length > 0 ? ` but ${kept.join(', ')}` : ''}`);
     } catch (e) {
       log.warn(`Failed to remove ${dir}: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -3597,7 +3597,7 @@ async function sweepCreatedLeftovers(plan: RemovalPlan, hooksLeft: ReadonlyArray
   try {
     if (await pathExists(trust)) {
       await remove(trust);
-      log.success(`Removed ${trust}/: the team tools and runtimes you accepted`);
+      log.success(`Removed ${trust}/: the trusted tools and runtimes you accepted`);
     }
   } catch (e) {
     log.warn(`Could not remove ${trust}: ${e instanceof Error ? e.message : String(e)}. Delete it by hand.`);
@@ -4157,7 +4157,7 @@ async function removeConfirmed(
     const dispatchLeft = agentKey === 'codex' ? await stopCodexDispatch(teamConfig, localConfig) : null;
 
     if (dispatchLeft) {
-      log.warn(`Uninstall incomplete: excluded ${agentKey} from this project, but the Codex team-hook dispatchers in ${dispatchLeft} still run its team hooks. `
+      log.warn(`Uninstall incomplete: excluded ${agentKey} from this project, but the Codex hook dispatchers in ${dispatchLeft} still run its hooks. `
         + 'Repair permissions in that file, then run the same uninstall command again.');
       process.exitCode = 1;
 
@@ -4314,7 +4314,7 @@ async function removeConfirmed(
   const grantsLeft = plan.includeShared || (agentKey && plan.ruleFolderGrantKeepers.length === 0) ? await withdrawRuleFolderGrants(localConfig, teamConfig, plan.includeShared ? null : agentKey) : [];
 
   const { pendingOpencode, hooksLeft, blocksLeft, filesLeft } = await executeRemoval(plan, heldMcp, {
-    hooks: dispatchLeft ? [{ what: `the Codex team-hook dispatchers in ${dispatchLeft}`, tool: 'codex' }] : [],
+    hooks: dispatchLeft ? [{ what: `the Codex hook dispatchers in ${dispatchLeft}`, tool: 'codex' }] : [],
     files: [...httpSourceLeft, ...plan.keptUnjudged, ...excludesLeft, ...grantsLeft, ...mcpLeft, ...mcpRemovalFailed],
     mcpEntries,
   }, codexTrustPolicy(localConfig));
@@ -4451,7 +4451,7 @@ async function stopCodexDispatch(teamConfig: SoloaiConfig, localConfig: LocalCon
     return await stopCodexTeamHookDispatch(teamConfig, localConfig, retireIdentity);
   } catch (e) {
     const index = path.join('~', '.soloai', 'codex-team-hooks.json');
-    log.warn(`Failed to remove the Codex team-hook dispatchers: ${e instanceof Error ? e.message : String(e)}.`);
+    log.warn(`Failed to remove the Codex hook dispatchers: ${e instanceof Error ? e.message : String(e)}.`);
 
     return index;
   }

@@ -176,7 +176,7 @@ function refusal(stray: readonly FolderFile[], ownRepos: ReadonlyArray<{ readonl
     ...(unlisted.length === 0 ? [] : [`git lists ${named} as neither tracked, new nor ignored`]),
   ];
 
-  return `${causes.join('; ')}. soloai delivers only the team repo's own files: commit those files to the team repo itself, then run soloai pull again.`;
+  return `${causes.join('; ')}. soloai delivers only the repo's own files: commit those files to the repo itself, then run soloai pull again.`;
 }
 
 /** One file as its folder's version counts it. */
@@ -563,7 +563,7 @@ async function prune(input: {
         removed.push(full);
       } catch (error) {
         // The folders the team delivers are in place, and nothing names this one any more.
-        log.warn(`Could not remove ${full}, which the team no longer delivers (${error instanceof Error ? error.message : String(error)}). `
+        log.warn(`Could not remove ${full}, which the repo no longer delivers (${error instanceof Error ? error.message : String(error)}). `
           + 'Nothing names it any more; the next pull removes it.');
       }
     }

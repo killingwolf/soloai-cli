@@ -294,7 +294,7 @@ export function codexTrustPolicy(localConfig: Pick<LocalConfig, 'codexTrustEnabl
  */
 export function codexTrustReminder(): string {
   return 'Codex hooks written, but Codex may require you to review/trust them before they run — open /hooks or Settings → Hooks in Codex to trust them. '
-    + 'Until you do, a project\'s team rules do not reach Codex: they come through those hooks.';
+    + 'Until you do, a project\'s rules do not reach Codex: they come through those hooks.';
 }
 
 /**
@@ -787,11 +787,11 @@ async function judgeUnrecordedTeamEntries(
 
         result.adopted.push(adopted);
       } else if (ids.length > 1) {
-        result.kept.push(`Kept the ${event} hook entry in ${settingsPath}: it matches more than one team hook (${ids.join(', ')}), `
+        result.kept.push(`Kept the ${event} hook entry in ${settingsPath}: it matches more than one soloai hook (${ids.join(', ')}), `
           + 'so soloai cannot tell which one it is. Delete it if it is a copy soloai wrote.');
       } else if (marker !== null && opts.teamOnly) {
         result.kept.push(`Kept the ${event} hook entry ${marker} in ${settingsPath}: it is not soloai's (no delivery record, `
-          + `and it matches no team version of hook ${marker}). Delete it if you no longer need it.`);
+          + `and it matches no repo version of hook ${marker}). Delete it if you no longer need it.`);
       }
     }
   }
@@ -1618,7 +1618,7 @@ export async function stopCodexTeamHookDispatch(
 
   for (const { key } of retired) {
     if (!await setCodexDispatcherHooks(key, null, retireIdentity ? undefined : checkout ?? undefined)) {
-      log.warn(`Could not update ${index}: another soloai process held it, so the Codex team hooks of ${key} still run.`);
+      log.warn(`Could not update ${index}: another soloai process held it, so the Codex hooks of ${key} still run.`);
 
       return index;
     }
@@ -1639,7 +1639,7 @@ export async function stopCodexTeamHookDispatch(
       else await setCodexDispatcherHooks(key, hooks);
     }
 
-    log.warn(`Could not remove the Codex team-hook dispatchers from ${homeFile}: ${e instanceof Error ? e.message : String(e)}. The Codex team hooks of ${project} still run.`);
+    log.warn(`Could not remove the Codex hook dispatchers from ${homeFile}: ${e instanceof Error ? e.message : String(e)}. The Codex hooks of ${project} still run.`);
 
     return homeFile;
   }
@@ -1812,7 +1812,7 @@ async function placeCodexTeamHooks(
 
   if (!await setCodexDispatcherHooks(placement.project, dispatch && hooks.length > 0 ? hooks : null, placement.checkout)) {
     log.warn(`Could not update ${path.join('~', '.soloai', 'codex-team-hooks.json')}: another soloai process held it. `
-      + 'The Codex team hooks stay where they are; the next pull places them.');
+      + 'The Codex hooks stay where they are; the next pull places them.');
 
     return stay;
   }
@@ -1827,8 +1827,8 @@ async function placeCodexTeamHooks(
     return { dispatched: true, heldIntoFile: [], heldOutOfFile: heldInFile.map((hook) => hook.id) };
   } catch (e) {
     await setCodexDispatcherHooks(placement.project, null, placement.checkout);
-    log.warn(`Could not add the Codex team-hook dispatchers to ${placement.homeFile ?? '~/.codex/hooks.json'}: ${e instanceof Error ? e.message : String(e)}. `
-      + `The team hooks stay in ${file}; fix the cause above, then run \`soloai pull\`.`);
+    log.warn(`Could not add the Codex hook dispatchers to ${placement.homeFile ?? '~/.codex/hooks.json'}: ${e instanceof Error ? e.message : String(e)}. `
+      + `The hooks stay in ${file}; fix the cause above, then run \`soloai pull\`.`);
 
     return { dispatched: false, heldIntoFile: inFile(heldHooks), heldOutOfFile: [] };
   }
@@ -3967,7 +3967,7 @@ function reportUnbridgedTeamHooks(tool: string, defs: HookDef[]): HookDef[] {
   const unbridged = teamDefsForTool(defs, tool).filter((d) => !BRIDGED_TEAM_HOOK_EVENTS.has(d.event));
 
   if (unbridged.length > 0) {
-    log.warn(`${tool} runs team hooks on ${[...BRIDGED_TEAM_HOOK_EVENTS].join(', ')} only; skipping `
+    log.warn(`${tool} runs soloai hooks on ${[...BRIDGED_TEAM_HOOK_EVENTS].join(', ')} only; skipping `
       + `${unbridged.map((d) => `${d.key} (${d.event})`).join(', ')} from hooks/hooks.yaml`);
   }
 
@@ -5390,8 +5390,8 @@ export async function reconcileTeamHooksForConfig(
       await deliverHookFolders(localConfig, resolved.folders);
     } catch (e) {
       pruneFolders = false;
-      log.warn(`Team hook folders could not be delivered: ${e instanceof Error ? e.message : String(e)}. `
-        + 'Team hooks were not applied this run, so your installed team hooks are unchanged. Run soloai pull again.');
+      log.warn(`Hook folders could not be delivered: ${e instanceof Error ? e.message : String(e)}. `
+        + 'Hooks were not applied this run, so your installed hooks are unchanged. Run soloai pull again.');
       builtinsOnly = 'with-overrides';
       teamDefs = [];
     }
@@ -5459,7 +5459,7 @@ export async function reconcileTeamHooksForConfig(
     try {
       await reconcileCodexDispatchers(codexHome, codexTrust);
     } catch (e) {
-      log.warn(`Failed to reconcile the Codex team-hook dispatchers in ${codexHome}: ${e instanceof Error ? e.message : String(e)}`);
+      log.warn(`Failed to reconcile the Codex hook dispatchers in ${codexHome}: ${e instanceof Error ? e.message : String(e)}`);
       unwritten.push(CODEX_TOOL_ID);
     }
   }
@@ -5524,8 +5524,8 @@ export async function reconcileTeamHooksForConfig(
     try {
       await pruneHookFolders(localConfig, resolved.ok ? resolved.folders : [], await installedTeamHookCommands(localConfig, manifestPath, mainCheckout));
     } catch (e) {
-      log.warn(`Team hook folders no hook runs from any more could not be removed: ${e instanceof Error ? e.message : String(e)}. `
-        + 'Your team hooks are applied; the next soloai pull removes those folders.');
+      log.warn(`Hook folders no hook runs from any more could not be removed: ${e instanceof Error ? e.message : String(e)}. `
+        + 'Your hooks are applied; the next soloai pull removes those folders.');
     }
   }
 
@@ -5797,12 +5797,12 @@ async function installProjectGitHook(localConfig: LocalConfig, opts: { dryRun?: 
 export function describeUnappliedTeamHooks(result: { builtins: BuiltinsOnly }): string {
   switch (result.builtins) {
     case 'with-overrides':
-      return 'Team hooks were not installed (see the warning above); the built-in hooks were. '
-        + 'Once the team repo is fixed, the next pull installs the team hooks.';
+      return 'Custom hooks were not installed (see the warning above); the built-in hooks were. '
+        + 'Once the repo is fixed, the next pull installs the custom hooks.';
     case 'defaults-where-none':
-      return 'Team hooks were not installed: hooks/hooks.yaml in the team repo does not parse, so its built-in '
+      return 'Custom hooks were not installed: hooks/hooks.yaml in your repo does not parse, so its built-in '
         + 'hook overrides are unknown, and the built-in hooks were installed with their defaults where none were '
-        + 'installed yet. Fix hooks/hooks.yaml in the team repo and push; the next pull then applies both.';
+        + 'installed yet. Fix hooks/hooks.yaml in your repo and push; the next pull then applies both.';
     default: {
       const unhandled: never = result.builtins;
 
