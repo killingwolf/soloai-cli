@@ -2,6 +2,11 @@
 
 All notable changes to `soloai-cli` will be documented in this file.
 
+## [0.2.1] - 2026-12-31
+
+### Changed
+- **Init**: changed the default local clone directory directly from `.soloai/team-repo` to `.soloai/repo` across `init`, workflow clones, `recall`, and `migrate`, and cleaned remaining `Team repo` / `teamai.yaml` / `Team skills` wording in `soloai init` output.
+
 ## [0.2.0] - 2026-12-31
 
 ### Changed
